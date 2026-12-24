@@ -23,3 +23,7 @@ def test_wikipedia_refusal_stops_requests(monkeypatch):
     with pytest.raises(httpx.HTTPStatusError): research.get("https://en.wikipedia.org/w/api.php")
     with pytest.raises(research.Refused): research.get("https://wikimedia.org/api/x")
     assert len(n) == 1 and "Mozilla" not in n[0]
+def test_claims_need_a_real_quote():
+    r = {"sources": [{"title": "Carrington", "text": "The storm of September 1859 caused fires in telegraph stations."}]}; C = lambda claim, quote, s=True: dict(claim=claim, quote=quote, supported=s, note="")
+    v = content.verify([C("Stations caught fire in 1859", "caused fires in telegraph stations"), C("Made up", "operators cheered loudly"), C("40 stations burned", "fires in telegraph stations"), C("They unplugged batteries", "operators unplugged their batteries", False)], r, "Angle: operators unplugged their batteries.")
+    assert [x["supported"] for x in v] == [True, False, False, False] and [x["from_brief"] for x in v] == [False, False, False, True]

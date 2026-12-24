@@ -123,7 +123,13 @@ def st_research(pid, p, brand, bd, prog, notes):
 def st_script(pid, p, brand, bd, prog, notes):
     prior = " ".join(b["narration"] for b in p["script"]["beats"]) if p["script"] and notes else ""
     d = content.write_script(p, brand, p["research"], notes, performance_note(), prior); save(pid, script=d, title=d["title"][:300] if p["options"].get("auto_title", True) else p["title"], step="script")
-def st_check(pid, p, brand, bd, prog, notes): save(pid, script={**p["script"], "check": content.fact_check(p, p["script"], p["research"])}, step="check")
+def st_check(pid, p, brand, bd, prog, notes):
+    sc = p["script"]; ck = content.fact_check(p, sc, p["research"]); bad = lambda k: [c["claim"] for c in k["claims"] if not c["supported"] and not c["from_brief"]]
+    if bad(ck) and (p["research"] or {}).get("sources"):
+        prog(.5, "Rewriting claims the sources do not support")
+        new = content.write_script(p, brand, p["research"], (notes + "\n" if notes else "") + "These claims have no support in the sources. Cut them or replace them with something the sources do say: " + "; ".join(bad(ck)), prior=" ".join(b["narration"] for b in sc["beats"])); nk = content.fact_check(p, new, p["research"])
+        if len(bad(nk)) < len(bad(ck)) and new["quality"]["score"] >= sc["quality"]["score"] - 14: sc, ck = new, nk
+    save(pid, script={**sc, "check": ck}, step="check")
 def st_storyboard(pid, p, brand, bd, prog, notes): save(pid, storyboard=content.storyboard(p, p["script"], brand, notes), step="storyboard")
 def _scenes(pid, field, ids):
     with session() as s: p = s.get(Project, pid); b = json.loads(json.dumps(p.storyboard)); [x.update({field: ids[x["id"]]}) for x in b["scenes"] if x["id"] in ids]; p.storyboard = b
