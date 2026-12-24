@@ -1,0 +1,11 @@
+# Local model workers. torch stays on 2.9: Kokoro's dependency calls torch.jit.script, which 2.16 no longer has.
+torch==2.9.1
+kokoro==0.9.4
+misaki[en]==0.9.4
+faster-whisper==1.2.1
+soundfile==0.14.0
+rembg==2.0.91
+onnxruntime==1.32.0
+numpy==2.4.6
+# Image generation runs on Apple silicon only.
+mflux==0.25.0; sys_platform == "darwin" and platform_machine == "arm64"

@@ -23,7 +23,7 @@ const W = even(src.width * scale), H = even(src.height * scale), fps = src.fps, 
 const assets: Record<string, { path: string; kind: string; width: number; height: number }> = job.assets
 
 class Decoder {
-  w: number; h: number; size: number; n = -1; cv: any; cx: any; p: ChildProcessByStdio<null, any, null>; chunks: Buffer[] = []; have = 0; ended = false
+  w: number; h: number; size: number; n = -1; cv: any; cx: any; p: ChildProcessByStdio<null, any, null>; chunks: Buffer[] = []; have = 0; ended = false; wake = () => { }
   constructor(public clip: Clip, a: { path: string; width: number; height: number }) {
     const k = Math.min(1, (Math.max(W, H) * 1.3) / Math.max(a.width, a.height))
     this.w = even(a.width * k); this.h = even(a.height * k); this.size = this.w * this.h * 4
@@ -31,14 +31,14 @@ class Decoder {
     const sp = clip.speed ?? 1
     this.p = spawn('ffmpeg', ['-v', 'error', '-ss', String(clip.in ?? 0), '-i', a.path, '-t', String((clip.duration + 1.2)), '-an',
       '-vf', `setpts=(PTS-STARTPTS)/${sp},fps=${fps},scale=${this.w}:${this.h}`, '-pix_fmt', 'rgba', '-f', 'rawvideo', '-'], { stdio: ['ignore', 'pipe', 'inherit'] }) as any
-    this.p.stdout.on('end', () => { this.ended = true })
+    this.p.stdout.on('readable', () => this.wake()); this.p.stdout.on('end', () => { this.ended = true; this.wake() })
   }
   async read(): Promise<Buffer | null> {
     while (this.have < this.size) {
       const c = this.p.stdout.read() as Buffer | null
       if (c) { this.chunks.push(c); this.have += c.length; continue }
       if (this.ended || this.p.stdout.readableEnded) return null
-      await Promise.race([once(this.p.stdout, 'readable'), once(this.p.stdout, 'end')])
+      await new Promise<void>(r => { this.wake = r })
     }
     const all = Buffer.concat(this.chunks), f = all.subarray(0, this.size), rest = all.subarray(this.size)
     this.chunks = rest.length ? [rest] : []; this.have = rest.length
@@ -118,12 +118,12 @@ const hasAudio = mixAudio(wav)
 const enc = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(fps), '-i', '-', ...(hasAudio ? ['-i', wav] : []),
   '-c:v', 'libx264', '-preset', job.preset ?? 'veryfast', '-crf', String(job.crf ?? 19), '-pix_fmt', 'yuv420p', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
   ...(hasAudio ? ['-c:a', 'aac', '-b:a', '192k', '-shortest'] : []), '-movflags', '+faststart', job.out], { stdio: ['pipe', 'inherit', 'inherit'] })
-const closed = once(enc, 'close')
-let broken = false; enc.stdin.on('error', () => { broken = true })
+let resume = () => { }, broken = false; const closed = once(enc, 'close')
+enc.stdin.on('error', () => { broken = true; resume() }); enc.stdin.on('drain', () => resume()); enc.on('close', () => resume())
 for (let i = 0; i < frames && !broken; i++) {
   const t = i / fps
   await prepare(t); renderFrame(ctx, src, t, env, W, H)
-  if (!enc.stdin.write(Buffer.from(canvas.data()))) await Promise.race([once(enc.stdin, 'drain'), closed])
+  if (!enc.stdin.write(Buffer.from(canvas.data())) && !broken) await new Promise<void>(r => { resume = r })
   if (i % 15 === 0) say({ event: 'progress', value: 0.03 + 0.96 * i / frames, message: `frame ${i}/${frames}` })
 }
 enc.stdin.end(); const [code] = await closed
