@@ -27,7 +27,7 @@ def record_window(name, kind, utilization, resets_at, status=None):
     with session() as s:
         st = _state(s, name); w = dict(st.windows)
         w[kind] = {"utilization": utilization, "resets_at": resets_at.isoformat() if resets_at else None, "status": status, "seen_at": now().isoformat()}; st.windows = w
-        if kind.startswith("seven_day") and utilization is not None and utilization >= thr and st.status != "held":
+        if kind.startswith("seven_day") and utilization is not None and utilization >= thr:
             st.status, st.hold_until = "held", resets_at or now() + timedelta(hours=6)
             st.reason = f"Weekly usage is at {utilization:.0%}, past the {thr:.0%} reserve. Remaining capacity is kept for you."
 def hold(name, reason, until=None):
