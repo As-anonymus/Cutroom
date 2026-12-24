@@ -10,6 +10,10 @@ import { audioClips, gainAt, voiceSpans, audible } from '../shared/audio'
 import { Clip, Timeline, clipEnd, sourceTime, timelineEnd } from '../shared/types'
 import fonts from '../shared/fonts.json' with { type: 'json' }
 
+// Stop if the studio worker that asked for this render is gone; its retry starts a fresh one.
+const boss = Number(process.env.CUTROOM_PARENT || 0)
+if (boss) setInterval(() => { try { process.kill(boss, 0) } catch { process.exit(1) } }, 1000).unref()
+
 const job = JSON.parse(readFileSync(process.argv[2], 'utf8'))
 const say = (o: any) => process.stdout.write(JSON.stringify(o) + '\n')
 const req = createRequire(import.meta.url)

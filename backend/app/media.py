@@ -41,7 +41,7 @@ def full(a): return config.DATA / a.path
 def ml(script, req, on=None, timeout=3600):
     """Run a model worker in its own process so a crash or leak cannot take the queue down."""
     if not config.ML_PY.exists(): raise RuntimeError("Local model environment is missing. Run scripts/setup.sh")
-    p = subprocess.Popen([config.ML_PY, config.ROOT / "ml" / script], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    p = subprocess.Popen([config.ML_PY, config.ROOT / "ml" / script], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=config.child_env())
     import collections, threading
     err = collections.deque(maxlen=30); threading.Thread(target=lambda: [err.append(l) for l in p.stderr], daemon=True).start()
     timer = threading.Timer(timeout, p.kill); timer.start(); items, fail = [], None

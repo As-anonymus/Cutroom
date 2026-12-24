@@ -183,7 +183,7 @@ def refs(tl):
     return {i: dict(path=str(media.full(a)), kind=a.kind, width=a.width, height=a.height) for i, a in rows.items() if a and media.full(a).exists()}, [i for i, a in rows.items() if not a or not media.full(a).exists()]
 def node(job, on=None):
     with tempfile.NamedTemporaryFile("w", suffix=".json", dir=config.TMP, delete=False) as f: json.dump(job, f)
-    err = tempfile.TemporaryFile("w+"); p = subprocess.Popen([str(config.ROOT / "node_modules/.bin/tsx"), str(config.ROOT / "renderer/render.ts"), f.name], stdout=subprocess.PIPE, stderr=err, text=True); msg = None
+    err = tempfile.TemporaryFile("w+"); p = subprocess.Popen([str(config.ROOT / "node_modules/.bin/tsx"), str(config.ROOT / "renderer/render.ts"), f.name], env=config.child_env(), stdout=subprocess.PIPE, stderr=err, text=True); msg = None
     try:
         for line in p.stdout:
             m = json.loads(line)

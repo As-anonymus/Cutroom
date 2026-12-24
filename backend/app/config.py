@@ -15,3 +15,7 @@ UA = "CutroomStudio/1.0 (self-hosted content research tool)"
 os.environ["PATH"] = os.environ.get("PATH", "") + ":/opt/homebrew/bin:/usr/local/bin"
 
 def tool(name): return shutil.which(name)
+
+def child_env():
+    """Helper processes watch this id and exit when the worker does."""
+    return {**os.environ, "CUTROOM_PARENT": str(os.getpid())}

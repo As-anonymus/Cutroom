@@ -89,7 +89,7 @@ LIST_SKIP = ("timeline", "research", "script", "storyboard")
 def projects():
     with session() as s:
         out = []
-        for p in s.scalars(select(Project).order_by(Project.updated_at.desc()).limit(200)): out.append({**p.dict(*LIST_SKIP), "cover": p.thumb_id or next((x["asset_id"] for x in (p.storyboard or {}).get("scenes", []) if x.get("asset_id")), None), "scenes": len((p.storyboard or {}).get("scenes", []))})
+        for p in s.scalars(select(Project).order_by(Project.updated_at.desc()).limit(200)): out.append({**p.dict(*LIST_SKIP), "cover": p.thumb_id or next((x["asset_id"] for x in (p.storyboard or {}).get("scenes", []) if x.get("asset_id")), None) or p.render_id or next((c["assetId"] for t in (p.timeline or {}).get("tracks", []) if t["type"] in ("video", "overlay") for c in t["clips"] if c.get("assetId")), None), "scenes": len((p.storyboard or {}).get("scenes", []))})
         return out
 @r.post("/projects")
 def new_project(b: NewProject):

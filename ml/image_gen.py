@@ -10,7 +10,7 @@ def run(req):
     mx.set_cache_limit(1 << 30)
     refs = req.get("reference_paths") or []
     cls = Flux2KleinEdit if refs else Flux2Klein
-    emit("progress", value=0.02, message="loading FLUX.2 klein 4B")
+    emit("progress", value=0.02, message="Loading FLUX.2 klein 4B. The first use downloads 4.6 GB")
     model = cls(model_config=ModelConfig.flux2_klein_4b(), model_path=req.get("model_path") or "Runpod/FLUX.2-klein-4B-mflux-4bit")
     items = req["items"]
     for i, it in enumerate(items):
