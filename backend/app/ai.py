@@ -14,6 +14,7 @@ GPU = threading.RLock()  # 16 GB of unified memory: one large local model at a t
 class Limited(Exception):
     def __init__(self, msg, until=None): super().__init__(msg); self.until = until
 class Unavailable(Exception): pass
+class NotSetUp(Unavailable): """Nothing was attempted, so it does not belong in the activity log."""
 class BadOutput(Exception): pass
 
 # ---------- quota state
@@ -86,7 +87,7 @@ def parse_cli(lines, name="claude_cli"):
     return result
 def claude_cli(system, prompt, schema, cfg):
     p = claude_path(cfg)
-    if not p: raise Unavailable("Claude Code is not installed. Run: npm install -g @anthropic-ai/claude-code, then: claude auth login")
+    if not p: raise NotSetUp("Claude Code is not installed. Run: npm install -g @anthropic-ai/claude-code, then: claude auth login")
     cwd = config.TMP / "claude-empty"; cwd.mkdir(exist_ok=True)
     cmd = [p, "-p", "--output-format", "stream-json", "--verbose", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence", "--system-prompt", system, "--model", cfg.get("model") or "opus"]
     if schema: cmd += ["--json-schema", json.dumps(schema)]
@@ -185,7 +186,9 @@ def run(op, system, prompt, schema=None, project_id=None, validate=None):
                 break
             except (BadOutput, ValueError) as e:
                 _log(call, t0, False, str(e)); errors.append(f"{LABEL[name]}: {e}"); extra = f"\n\nYour previous answer was rejected: {e}. Fix that and answer again."; continue
-            except Unavailable as e: _log(call, t0, False, str(e)); errors.append(f"{LABEL[name]}: {e}"); break
+            except Unavailable as e:
+                if not isinstance(e, NotSetUp): _log(call, t0, False, str(e))
+                errors.append(f"{LABEL[name]}: {e}"); break
             _ok(name); _log({**call, "model": model}, t0, True, "", ti, to, data); return data, {"provider": name, "model": model}
     msg = "; ".join(dict.fromkeys(errors)) or "No AI provider is enabled"
     raise Paused("Waiting for an AI provider. " + msg, min([w for w in waits if w] or [now() + timedelta(minutes=10)]))

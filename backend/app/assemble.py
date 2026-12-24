@@ -119,7 +119,7 @@ def st_research(pid, p, brand, bd, prog, notes):
     q = p["options"].get("research_query") or (t or {}).get("title") or p["prompt"] or p["title"]
     if len(q.split()) > 8:
         d, _ = ai.run("query", "You turn a video brief into one encyclopedia search query of 2-5 words naming the main subject.", q[:1500], content.obj(query={"type": "string"}), pid); q = d["query"]
-    save(pid, research={"query": q, "sources": research.gather(t, q)}, step="research")
+    save(pid, research={"query": q, "sources": research.gather(t, q, p["prompt"])}, step="research")
 def st_script(pid, p, brand, bd, prog, notes):
     prior = " ".join(b["narration"] for b in p["script"]["beats"]) if p["script"] and notes else ""
     d = content.write_script(p, brand, p["research"], notes, performance_note(), prior); save(pid, script=d, title=d["title"][:300] if p["options"].get("auto_title", True) else p["title"], step="script")

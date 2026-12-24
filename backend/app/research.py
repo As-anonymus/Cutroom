@@ -1,14 +1,15 @@
 """Topic discovery from public feeds and official APIs. Every number shown is measured or labelled as a judgement."""
+import ipaddress, socket
 import html, logging, math, re, threading, time
-from collections import defaultdict
+from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
 from urllib.parse import quote, urlsplit
 from urllib.robotparser import RobotFileParser
 import feedparser, httpx
 from sqlalchemy import select
 from . import ai, config, content
-from .db import Brand, Project, Topic, get_setting, now, session
+from .db import Brand, Project, Topic, get_setting, now, session, set_setting
 from .jobs import handler
 from .security import get_secret
 
@@ -21,24 +22,41 @@ def allowed(url):
     if base not in _robots:
         rp = RobotFileParser()
         try:
-            r = httpx.get(base + "/robots.txt", headers=H, timeout=8, follow_redirects=True)
+            with httpx.Client(headers=H, timeout=8, follow_redirects=True, event_hooks={"request": [_public]}) as c: r = c.get(base + "/robots.txt")
             if r.status_code in (401, 403): rp.disallow_all = True
             elif r.status_code >= 400: rp.allow_all = True
             else: rp.parse(r.text.splitlines())
         except httpx.HTTPError: rp.disallow_all = True
         _robots[base] = rp
     return _robots[base].can_fetch(config.UA, url)
-_gate, _next = threading.Lock(), [0.0]
+_gate, _hits = threading.Lock(), deque()
+WIKI = re.compile(r"https://([a-z-]+\.)?wiki(pedia|media)\.org/")
+class Refused(Exception): pass
+def _contact(): return re.sub(r"[^\w@.:/+-]", "", get_setting("research").get("contact") or "")[:120]
 def _polite(url):
-    """Wikimedia asks unidentified clients to stay slow; four requests a second is well inside that."""
-    if not re.search(r"wiki(pedia|media)\.org", url): return
+    """Wikimedia allows 10 requests a minute without contact details in the User-Agent and 200 with them. Stay under both, and stop for a while after a refusal."""
+    if not WIKI.match(url): return
+    until = get_setting("wiki_hold")
+    if until and datetime.fromisoformat(until) > now(): raise Refused("Wikipedia asked us to slow down. Trying again later")
+    n = 120 if _contact() else 9
     with _gate:
-        d = _next[0] - time.monotonic()
-        if d > 0: time.sleep(d)
-        _next[0] = time.monotonic() + .25
+        t = time.monotonic()
+        while _hits and _hits[0] < t - 60: _hits.popleft()
+        if len(_hits) >= n: time.sleep(max(0, 60 - (t - _hits[0]))); _hits.popleft()
+        _hits.append(time.monotonic())
+def _refused(url, r):
+    if WIKI.match(url) and r.status_code in (403, 429):
+        ra = r.headers.get("retry-after", ""); set_setting("wiki_hold", (now() + timedelta(seconds=int(ra) if ra.isdigit() else 3600)).isoformat())
+def _public(req):
+    """Runs for every hop, redirects included, so a page cannot steer us at a service on this network."""
+    if req.url.scheme not in ("http", "https"): raise PermissionError("Only web addresses are allowed")
+    for *_, sa in socket.getaddrinfo(req.url.host, None, type=socket.SOCK_STREAM):
+        if not ipaddress.ip_address(sa[0].split("%")[0]).is_global: raise PermissionError(f"{req.url.host} is not a public address")
 def get(url, robots=False, **k):
     if robots and not allowed(url): raise PermissionError(f"robots.txt disallows {url}")
-    _polite(url); r = httpx.get(url, headers={**H, **k.pop("headers", {})}, timeout=20, follow_redirects=True, **k); r.raise_for_status(); return r
+    _polite(url); ua = {"user-agent": f"{config.UA[:-1]}; {_contact()})"} if WIKI.match(url) and _contact() else {}
+    with httpx.Client(headers={**H, **ua}, timeout=20, follow_redirects=True, event_hooks={"request": [_public]}) as c: r = c.get(url, **k)
+    _refused(url, r); r.raise_for_status(); return r
 clean = lambda t: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", t or ""))).strip()
 
 def item(title, src, url, strength, desc="", growth=None, basis="", category="", metric=""): return dict(title=clean(title), source=src, url=url, strength=strength, desc=clean(desc)[:500], growth=growth, basis=basis, category=category, metric=metric)
@@ -59,20 +77,18 @@ def s_hn(_):
     return out
 def s_wiki(_):
     skip = re.compile(r"^(Main_Page|Special:|Wikipedia:|Portal:|File:|Help:|Deaths_in|\.|Template:|User:)|XXX|porn", re.I)
-    for back in (1, 2, 3):
+    def top(day): return {a["article"]: a["views"] for a in get(f"https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/{day:%Y/%m/%d}").json()["items"][0]["articles"]}
+    for back in (1, 2):
         d = now() - timedelta(days=back)
-        try: arts = get(f"https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/{d:%Y/%m/%d}").json()["items"][0]["articles"]; break
-        except httpx.HTTPStatusError: arts = []
-    arts = [a for a in arts if not skip.search(a["article"])][:24]
-    def series(a):
-        try:
-            u = f"https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/{quote(a['article'], safe='')}/daily/{d-timedelta(days=14):%Y%m%d}/{d:%Y%m%d}"
-            v = [i["views"] for i in get(u).json()["items"]]
-        except httpx.HTTPError: return None
-        if len(v) < 5: return None
-        base = sorted(v[:-1])[len(v[:-1]) // 2] or 1; g = v[-1] / base - 1
-        return item(a["article"].replace("_", " "), "Wikipedia pageviews", f"https://en.wikipedia.org/wiki/{a['article']}", min(1, math.log10(max(1, v[-1])) / 6.2), growth=g, basis="Wikipedia views on the latest day vs its 14-day median", category="Culture", metric=f"{v[-1]:,} views/day") if g > .4 else None
-    with ThreadPoolExecutor(3) as ex: return [x for x in ex.map(series, arts) if x]
+        try: new = top(d); break
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code != 404: raise
+    else: return []
+    old = top(d - timedelta(days=7)); floor = min(old.values()); out = []
+    for t, v in [(t, v) for t, v in new.items() if not skip.search(t)][:60]:
+        g = v / old.get(t, floor) - 1
+        if g > .4: out.append(item(t.replace("_", " "), "Wikipedia pageviews", f"https://en.wikipedia.org/wiki/{t}", min(1, math.log10(max(1, v)) / 6.2), growth=g, basis="Wikipedia views on the latest day vs the same weekday a week before" + ("" if t in old else ". It was outside the top 1,000 then, so real growth is higher"), category="Culture", metric=f"{v:,} views/day"))
+    return out[:24]
 def s_feed(url):
     d = feedparser.parse(get(url, robots=True).content); name = clean(d.feed.get("title", urlsplit(url).netloc))[:60]; cat = "Science" if re.search("scien|quanta", url) else "Technology" if re.search("tech|verge", url) else "News"
     return [item(e.title, name, e.get("link", url), max(.3, .6 - i * .015), e.get("summary", ""), category=cat) for i, e in enumerate(d.entries[:20]) if e.get("title")]
@@ -175,15 +191,15 @@ def page_source(url, title):
     t = " ".join(p for p in ps if len(p) > 70)[:4000]
     return dict(title=title, url=url, publisher=urlsplit(url).netloc, text=t) if len(t) > 300 else None
 
-def gather(topic, query):
-    """Collect readable source text: the topic's own links first, then reference articles."""
-    out = []
-    for x in (topic or {}).get("sources", [])[:4]:
-        if any(h in x["url"] for h in ("ycombinator", "youtu", "reddit.com", "trends.google", "wikipedia.org")): continue
+def gather(topic, query, brief=""):
+    """Collect readable source text: links in the brief, the topic's own links, then reference articles."""
+    out = []; links = [dict(url=u.rstrip(".,)"), title=urlsplit(u).netloc) for u in re.findall(r"https?://[^\s<>\"]+", brief)]
+    for x in links[:4] + (topic or {}).get("sources", [])[:4]:
+        if any(h in x["url"] for h in (("ycombinator", "youtu", "reddit.com", "trends.google", "wikipedia.org") if x not in links else ())): continue
         try:
             if p := page_source(x["url"], x["title"]): out.append(p)
         except Exception as e: log.info("source skipped %s: %s", x["url"], e)
-        if len(out) == 2: break
+        if len(out) == 3: break
     try: out += wiki_sources(query, 2 if out else 3)
     except Exception as e: log.warning("wikipedia: %s", e)
     if not out:

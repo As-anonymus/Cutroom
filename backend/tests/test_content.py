@@ -10,3 +10,16 @@ def test_echoes_of_one_event_are_discounted():
     g = lambda t, sc: (sc, None, False, {"items": [research.item(t, "Wikipedia", "u", 1)]})
     out = [x[3]["items"][0]["title"] for x in research.spread([g("Ada Lovelace", 80), g("Byron Lovelace", 70), g("Lovelace (film)", 69), g("Solar storm", 60)])]
     assert out[:2] == ["Ada Lovelace", "Solar storm"]
+def test_fetcher_refuses_private_addresses():
+    import pytest
+    from app import research
+    for u in ("http://127.0.0.1:8787/api/health", "http://localhost/", "http://169.254.169.254/latest", "http://10.0.0.1/", "http://[::1]/"):
+        with pytest.raises(PermissionError): research.get(u)
+def test_wikipedia_refusal_stops_requests(monkeypatch):
+    import pytest, httpx
+    from app import research
+    n = []; tr = httpx.MockTransport(lambda r: (n.append(r.headers["user-agent"]), httpx.Response(403))[1]); C = httpx.Client
+    monkeypatch.setattr(research.httpx, "Client", lambda **k: C(transport=tr, headers=k["headers"]))
+    with pytest.raises(httpx.HTTPStatusError): research.get("https://en.wikipedia.org/w/api.php")
+    with pytest.raises(research.Refused): research.get("https://wikimedia.org/api/x")
+    assert len(n) == 1 and "Mozilla" not in n[0]
