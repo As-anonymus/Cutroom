@@ -232,6 +232,8 @@ def quality(p):
     add("Duration", abs(pr["duration"] - exp) < .15, f"{pr['duration']:.2f}s, timeline {exp:.2f}s"); frz = re.findall(r"freeze_duration: ([\d.]+)", r); add("Frozen picture", not frz, "None" if not frz else f"{len(frz)} still section(s) over 5 s", True)
     main = sorted((c for t in tl["tracks"] if t["type"] == "video" for c in t["clips"]), key=lambda c: c["start"]); gaps = [n["start"] - (c["start"] + c["duration"]) for c, n in zip(main, main[1:]) if n["start"] - (c["start"] + c["duration"]) > .04]; rep = [1 for x, y in zip(main, main[1:]) if x.get("assetId") == y.get("assetId") and x.get("sceneId") != y.get("sceneId")]
     add("Scene continuity", not gaps and not rep, "Shots connect" if not gaps and not rep else f"{len(gaps)} gap(s), {len(rep)} repeated shot(s)", True)
+    cl = ((p.get("script") or {}).get("check") or {}).get("claims", []); un = [c["claim"] for c in cl if not c["supported"]]
+    if cl: add("Source support", not un, f"{len(cl)} claims quoted from sources" if not un else "Not found in the sources: " + " / ".join(un)[:400], True)
     return dict(ok=not any(c["status"] == "fail" for c in C), checks=C, asset_id=a.id, rev=p["timeline_rev"], at=now().isoformat())
 @handler("scene_image", lane="gpu", attempts=2)
 def j_scene(ctx):
