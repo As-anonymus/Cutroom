@@ -40,14 +40,17 @@ def seed_of(t): return int(hashlib.sha1(t.encode()).hexdigest()[:8], 16)
 def paid_gate(what):
     if not get_setting("allow_paid"): raise Fatal(f"{what} costs money and paid providers are turned off in Settings.")
 
-def images(items, aspect, project_id=None, refs=(), on=None, steps=None, size=None):
-    """items: [{prompt, seed?, name?}] -> asset ids, in order."""
+def images(items, aspect, project_id=None, refs=(), on=None, steps=None, size=None, done=None):
+    """items: [{prompt, seed?, name?}] -> asset ids, in order. done(index, asset_id) runs as each image lands."""
     if not (platform.system() == "Darwin" and platform.machine() == "arm64"): raise Fatal("Local image generation needs an Apple silicon Mac. On this machine, upload images or use archive photos.")
-    w, h = size or GEN[aspect]; steps = steps or get_setting("generation")["image_steps"]; outs = [media.new_path(".png") for _ in items]
+    w, h = size or GEN[aspect]; steps = steps or get_setting("generation")["image_steps"]; outs = [media.new_path(".png") for _ in items]; ids = [None] * len(items)
+    def keep(m):
+        k = m["index"]; i = items[k]; ids[k] = media.register(outs[k], i.get("name") or i["prompt"][:80], "image", source="ai", model="FLUX.2 klein 4B (4-bit)", location="local", license="Apache-2.0 model; output yours", prompt=i["prompt"], project_id=project_id).id
+        if done: done(k, ids[k])
     with ai.GPU:
         ai.free_local_llm()
-        media.ml("image_gen.py", dict(steps=steps, reference_paths=[str(r) for r in refs], items=[dict(prompt=i["prompt"], seed=i.get("seed") or random.randrange(1 << 31), width=w, height=h, out=str(o)) for i, o in zip(items, outs)]), on)
-    return [media.register(o, i.get("name") or i["prompt"][:80], "image", source="ai", model="FLUX.2 klein 4B (4-bit)", location="local", license="Apache-2.0 model; output yours", prompt=i["prompt"], project_id=project_id).id for i, o in zip(items, outs)]
+        media.ml("image_gen.py", dict(steps=steps, reference_paths=[str(r) for r in refs], items=[dict(prompt=i["prompt"], seed=i.get("seed") or random.randrange(1 << 31), width=w, height=h, out=str(o)) for i, o in zip(items, outs)]), on, on_item=keep)
+    return ids
 
 SAFE_HOSTS = re.compile(r"(staticflickr\.com|wikimedia\.org|nasa\.gov|rawpixel\.com|si\.edu|met(museum)?\.org|clevelandart\.org|sciencemuseumgroup\.org\.uk|nypl\.org|loc\.gov|openverse\.org)$")
 def archive(query, aspect, project_id=None, used=()):

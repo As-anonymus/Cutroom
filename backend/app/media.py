@@ -38,7 +38,7 @@ def register(path, name, kind=None, s=None, **meta):
         ff(*(["-ss", min(1, p["duration"] / 3)] if kind == "video" else []), "-i", path, "-frames:v", 1, "-vf", "scale=360:360:force_original_aspect_ratio=decrease:force_divisible_by=2", "-update", 1, config.THUMBS / f"{a.id}.jpg")
     return a
 def full(a): return config.DATA / a.path
-def ml(script, req, on=None, timeout=3600):
+def ml(script, req, on=None, timeout=3600, on_item=None):
     """Run a model worker in its own process so a crash or leak cannot take the queue down."""
     if not config.ML_PY.exists(): raise RuntimeError("Local model environment is missing. Run scripts/setup.sh")
     p = subprocess.Popen([config.ML_PY, config.ROOT / "ml" / script], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=config.child_env())
@@ -49,7 +49,9 @@ def ml(script, req, on=None, timeout=3600):
         p.stdin.write(json.dumps(req, default=str)); p.stdin.close()
         for line in p.stdout:
             m = json.loads(line)
-            if m["event"] == "item": items.append(m)
+            if m["event"] == "item":
+                items.append(m)
+                if on_item: on_item(m)
             elif m["event"] == "error": fail = m["message"]
             elif m["event"] == "progress" and on: on(m["value"], m["message"])
         p.wait()

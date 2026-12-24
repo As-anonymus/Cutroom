@@ -148,10 +148,9 @@ def st_visuals(pid, p, brand, bd, prog, notes):
             with session() as q: used.add(q.get(Asset, aid).source_url)
             _scenes(pid, "asset_id", {s["id"]: aid})
         else: gen.append(s)
-    for k in range(0, len(gen), 4): # save every few images, so an interruption loses little
-        part = gen[k:k + 4]; seed = generate.seed_of(pid)
-        ids = generate.images([dict(prompt=f"{s['image_prompt'].rstrip('. ')}. {b['style']}. Palette: {b['palette']}. No text.", seed=seed + s["n"] + (generate.random.randrange(9999) if notes else 0), name=f"Scene {s['n']}: {s['visual']}"[:120]) for s in part], asp, pid, on=lambda v, m, k=k: prog((k + v * len(part)) / len(gen), m))
-        _scenes(pid, "asset_id", dict(zip([s["id"] for s in part], ids)))
+    if gen: # each image is saved as it lands, so an interruption loses at most one
+        seed = generate.seed_of(pid)
+        generate.images([dict(prompt=content.image_prompt(s, b), seed=seed + s["n"] + (generate.random.randrange(9999) if notes else 0), name=f"Scene {s['n']}: {s['visual']}"[:120]) for s in gen], asp, pid, on=prog, done=lambda k, i: _scenes(pid, "asset_id", {gen[k]["id"]: i}))
     prov = p["options"].get("video_provider")
     if prov and prov != "none":
         for s in load(pid)["storyboard"]["scenes"]:
@@ -238,7 +237,7 @@ def quality(p):
 def j_scene(ctx):
     """Reshoot one scene and swap it everywhere it appears on the timeline."""
     pid = ctx.project_id; p = load(pid); b = p["storyboard"]; s = next(x for x in b["scenes"] if x["id"] == ctx.payload["scene"]); pr = ctx.payload["prompt"]
-    i = generate.images([dict(prompt=f"{pr.rstrip('. ')}. {b['style']}. No text.", name=f"Scene {s['n']}")], p["options"].get("aspect", "9:16"), pid, on=ctx.progress)[0]
+    i = generate.images([dict(prompt=content.image_prompt({**s, "image_prompt": pr}, b), name=f"Scene {s['n']}")], p["options"].get("aspect", "9:16"), pid, on=ctx.progress)[0]
     with session() as q:
         x = q.get(Project, pid); nb = json.loads(json.dumps(x.storyboard)); [c.update(asset_id=i, image_prompt=pr) for c in nb["scenes"] if c["id"] == s["id"]]; x.storyboard = nb
         if x.timeline:
