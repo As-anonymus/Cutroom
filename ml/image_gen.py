@@ -1,0 +1,25 @@
+"""FLUX.2 [klein] 4B (Apache-2.0) on Apple Silicon through mflux/MLX."""
+import gc
+from pathlib import Path
+from common import emit, main
+
+def run(req):
+    import mlx.core as mx
+    from mflux.models.common.config import ModelConfig
+    from mflux.models.flux2.variants import Flux2Klein, Flux2KleinEdit
+    mx.set_cache_limit(1 << 30)
+    refs = req.get("reference_paths") or []
+    cls = Flux2KleinEdit if refs else Flux2Klein
+    emit("progress", value=0.02, message="loading FLUX.2 klein 4B")
+    model = cls(model_config=ModelConfig.flux2_klein_4b(), model_path=req.get("model_path") or "Runpod/FLUX.2-klein-4B-mflux-4bit")
+    items = req["items"]
+    for i, it in enumerate(items):
+        kw = dict(seed=int(it["seed"]), prompt=it["prompt"], num_inference_steps=int(req.get("steps", 4)),
+                  width=int(it["width"]) // 16 * 16, height=int(it["height"]) // 16 * 16)
+        if refs: kw["image_paths"] = [Path(r) for r in refs]
+        img = model.generate_image(**kw)
+        img.save(path=it["out"], overwrite=True)
+        del img; gc.collect(); mx.clear_cache()
+        emit("item", index=i, out=it["out"]); emit("progress", value=(i + 1) / len(items), message=f"image {i+1}/{len(items)}")
+
+main(run)
