@@ -1,4 +1,5 @@
 """Model adapters. Each declares where it runs, its licence, and whether it costs money."""
+import platform
 import base64, hashlib, json, random, re, time
 from urllib.parse import urlsplit
 import httpx
@@ -41,6 +42,7 @@ def paid_gate(what):
 
 def images(items, aspect, project_id=None, refs=(), on=None, steps=None, size=None):
     """items: [{prompt, seed?, name?}] -> asset ids, in order."""
+    if not (platform.system() == "Darwin" and platform.machine() == "arm64"): raise Fatal("Local image generation needs an Apple silicon Mac. On this machine, upload images or use archive photos.")
     w, h = size or GEN[aspect]; steps = steps or get_setting("generation")["image_steps"]; outs = [media.new_path(".png") for _ in items]
     with ai.GPU:
         ai.free_local_llm()

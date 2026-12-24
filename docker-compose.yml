@@ -1,0 +1,28 @@
+# docker compose up --build     Set POSTGRES_PASSWORD and CUTROOM_SECRET_KEY in .env first.
+x-studio: &studio
+  build: .
+  environment: &env
+    DATABASE_URL: postgresql+psycopg://cutroom:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db/cutroom
+    CUTROOM_SECRET_KEY: ${CUTROOM_SECRET_KEY:?set CUTROOM_SECRET_KEY in .env}
+    CUTROOM_PUBLIC_URL: ${CUTROOM_PUBLIC_URL:-http://localhost:8787}
+    OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+  volumes: [studio:/data]
+  extra_hosts: ["host.docker.internal:host-gateway"]
+  restart: unless-stopped
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: cutroom, POSTGRES_DB: cutroom, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}" }
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U cutroom"], interval: 5s, retries: 12 }
+    restart: unless-stopped
+  api:
+    <<: *studio
+    ports: ["127.0.0.1:8787:8787"]
+    depends_on: { db: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "curl", "-sf", "http://localhost:8787/api/health"], interval: 10s, retries: 12 }
+  worker:
+    <<: *studio
+    command: [".venv/bin/python", "-m", "app.worker"]
+    depends_on: { api: { condition: service_healthy } }
+volumes: { pg: {}, studio: {} }

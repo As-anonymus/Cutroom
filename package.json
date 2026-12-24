@@ -1,1 +1,16 @@
-{"name":"cutroom","private":true,"type":"module","workspaces":["web","renderer"]}
+{
+  "name": "cutroom",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "web",
+    "renderer"
+  ],
+  "scripts": {
+    "setup": "bash scripts/setup.sh",
+    "start": "bash scripts/start.sh",
+    "build": "npm run build -w web",
+    "test": "cd web && npx vitest run && cd ../backend && .venv/bin/python -m pytest -q",
+    "backup": "bash scripts/backup.sh"
+  }
+}
