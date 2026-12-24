@@ -9,3 +9,4 @@ onnxruntime==1.32.0
 numpy==2.4.6
 # Image generation runs on Apple silicon only.
 mflux==0.25.0; sys_platform == "darwin" and platform_machine == "arm64"
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl

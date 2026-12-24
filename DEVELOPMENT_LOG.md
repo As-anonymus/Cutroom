@@ -12,3 +12,4 @@
 - Image generation settles at about 67 s per 576x1024 image on the M3 with 16 GB. The first few were faster (about 40 s). Releasing the text encoder after encoding frees memory but gave no measured speed gain.
 - A weekly quota hold was cleared by a successful probe even above the reserve. It now stays until reported use drops below it.
 - The page fetcher refuses private network addresses on every redirect.
+- The first run of the setup script failed: mflux declares torch 2.13+, Kokoro needs 2.9.1, and a spaCy package was unlisted. Both are now pinned (`ml/overrides.txt`), tested in fresh environments.

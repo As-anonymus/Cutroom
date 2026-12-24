@@ -1,0 +1,2 @@
+# mflux asks for torch 2.13+, but Kokoro voice breaks on it. mflux image generation was tested on 2.9.1.
+torch==2.9.1

@@ -9,6 +9,8 @@ Updated: 2026-12-25. Working end to end on free local models. Not yet connected 
 - **Discovery:** live scan of 11 sources.
 - **Editor in Chromium:** add, drag, trim, split, reorder, transitions, undo, titles, canvas move and scale, captions from voice, playback, export dialog.
 - **Publishing without an account:** export package, a post scheduled 20 seconds ahead, and refusal to queue a YouTube post with no account.
+- **Background removal** on a generated image.
+- **Clean install:** `npm run setup` and every local model in brand-new Python environments (language model download excluded).
 - **Automated tests:** `npm test`. Platform uploads are tested against simulated responses only.
 
 ## Not verified

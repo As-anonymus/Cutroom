@@ -21,7 +21,7 @@ COPY backend/requirements.txt backend/
 RUN uv venv --python 3.11 backend/.venv && uv pip install --python backend/.venv/bin/python -r backend/requirements.txt
 COPY ml ml
 # CPU builds keep the image a manageable size. FLUX through mflux needs Apple silicon and is skipped here.
-RUN uv venv --python 3.11 ml/.venv && uv pip install --python ml/.venv/bin/python --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match -r ml/requirements.txt
+RUN uv venv --python 3.11 ml/.venv && uv pip install --python ml/.venv/bin/python --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match -r ml/requirements.txt --override ml/overrides.txt
 COPY backend backend
 COPY renderer renderer
 COPY shared shared

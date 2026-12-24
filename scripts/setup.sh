@@ -13,7 +13,7 @@ npm ci
 [ -d backend/.venv ] || uv venv -q --python 3.11 backend/.venv
 uv pip install -q --python backend/.venv/bin/python -r backend/requirements.txt
 [ -d ml/.venv ] || uv venv -q --python 3.11 ml/.venv
-uv pip install -q --python ml/.venv/bin/python -r ml/requirements.txt
+uv pip install -q --python ml/.venv/bin/python -r ml/requirements.txt --override ml/overrides.txt
 npm run build -w web
 [ -f .env ] || cp .env.example .env
 if command -v ollama >/dev/null && [ "${SKIP_MODELS:-0}" != 1 ]; then
