@@ -1,27 +1,24 @@
 # Project status
 
-Updated: 2026-12-25. Phase: UI build in progress. Nothing below is "done" unless listed under Verified.
+Updated: 2026-12-25. Working end to end on free local models. Not yet connected to any social account.
 
 ## Verified by running
-- Live topic sources: Google Trends RSS, Hacker News, Wikipedia pageviews, RSS feeds.
-- Kokoro voice with word timings (`ml/tts.py`, needs torch 2.9.x; torch 2.13+ breaks curated_transformers).
-- Alembic initial migration on SQLite.
+- **Prompt to finished video** with local models only: research, script, fact check, storyboard, narration, five FLUX.2 images, score, edit, titles, 1080x1920 MP4 (32.8 s), 13 of 13 quality checks passed.
+- **Recovery:** with no model available the job paused and used no retry. After `kill -9` on the worker mid-run, a new worker continued at the unfinished step.
+- **Discovery:** live scan of 11 sources.
+- **Editor in Chromium:** add, drag, trim, split, reorder, transitions, undo, titles, canvas move and scale, captions from voice, playback, export dialog.
+- **Publishing without an account:** export package, a post scheduled 20 seconds ahead, and refusal to queue a YouTube post with no account.
+- **Automated tests:** `npm test`. Platform uploads are tested against simulated responses only.
 
-## Written, not yet run
-- Backend: `backend/app/*` (ai, jobs, research, content, generate, assemble, publish, automation, api, worker).
-- `shared/compositor.ts`, `shared/audio.ts`, `renderer/render.ts`.
-- Web: `src/{main,ui,api,fonts}.tsx`, `pages/create.tsx`.
+## Not verified
+See TODO.md. In short: posting to real accounts, Claude as the writer, Docker, Postgres, ComfyUI, Replicate, ACE-Step, Safari and Firefox.
 
-## Exact next steps
-1. Write `web/src/pages/studio.tsx` (exports Studio, ProjectPage), `pages/publish.tsx` (Calendar, Publishing, Analytics), `pages/system.tsx` (Models, Integrations, SettingsPage), `web/src/editor/Editor.tsx` (default Editor, named EditorHome), then `npm run typecheck -w web`.
-2. Smoke test renderer with a tiny timeline, then the full pipeline with the local model.
-3. Backend tests in `backend/tests`, scripts/setup.sh, scripts/start.sh, docker-compose, docs.
-
-## Downloads in progress at last update
-- `ollama pull qwen3.5:9b` (7.6 GB), `Runpod/FLUX.2-klein-4B-mflux-4bit` (first run of `ml/image_gen.py`).
-- `rembg` still has to be installed in `ml/.venv` for `ml/matte.py`.
+## Known limits
+- Scenes are animated still images. True AI video needs an NVIDIA GPU machine or a paid service.
+- On a 16 GB Mac a 30-second video takes several minutes once models are downloaded, and other heavy apps slow it down.
+- The 9B local model writes acceptable scripts, not excellent ones. The fact checker catches unsupported claims by matching quotes; read the script before publishing.
 
 ## Constraints from the owner
 - Must be free of cost. `allow_paid` defaults to false and is enforced in `ai.route` and `generate.paid_gate`.
-- Claude: only through the person's own `claude auth login`. The CLI is not installed or signed in on this Mac yet. Never reuse a parent session's credentials.
+- Claude only through the owner's own `claude auth login` or their own API key. Never reuse another session's credentials.
 - Editor look: Premiere (coloured tracks, meters) and CapCut (tabbed media panel, player, details).
