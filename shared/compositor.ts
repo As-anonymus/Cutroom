@@ -22,6 +22,11 @@ function layer(env: Env, key: string, W: number, H: number) {
   return { c, x }
 }
 
+// Grain and glitches change on whole frames. A fixed 24 a second against 30 fps repeats every fifth frame, which looks like stutter.
+let rate = 30
+export const flicker = (t: number, fps: number) => Math.floor(t * (fps >= 48 ? fps / 2 : fps) + 1e-3)
+// Keeps pushing in on both sides of the jump, so the shot never looks frozen.
+export const punchZoom = (p: number, a: number) => 1 + a * (p < 0.45 ? p : p + 0.5)
 function drawVisual(ctx: Ctx, env: Env, c: Clip, t: number, W: number, H: number) {
   const f = env.frame(c, t); if (!f || !f.w || !f.h) return
   const p = clamp((t - c.start) / Math.max(0.01, c.duration)), r = t - c.start
@@ -54,7 +59,7 @@ function drawVisual(ctx: Ctx, env: Env, c: Clip, t: number, W: number, H: number
     case 'pan-up': z = 1 + a; my = a / 2 * (1 - 2 * p); break
     case 'pan-down': z = 1 + a; my = -a / 2 * (1 - 2 * p); break
     case 'drift': z = 1 + a * (0.6 + 0.4 * p); mx = a * 0.2 * Math.sin(p * Math.PI); my = -a * 0.15 * p; break
-    case 'punch-in': z = r < c.duration * 0.45 ? 1 + a * 0.15 * p : 1 + a * (0.8 + 0.2 * p); break
+    case 'punch-in': z = punchZoom(p, a); break
     case 'shake': z = 1 + a * 0.6; mx = a * 0.12 * Math.sin(r * 31); my = a * 0.12 * Math.cos(r * 37); break
   }
   const s = (c.fit === 'contain' ? contain : cover) * (c.scale ?? 1) * z, dw = sw * s, dh = sh * s
@@ -86,7 +91,7 @@ function grain(ctx: Ctx, env: Env, W: number, H: number, t: number, amt: number)
     for (let i = 0; i < N * N; i++) { const v = hash(i + 1) * 255; d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = v; d.data[i * 4 + 3] = 255 }
     x.putImageData(d, 0, 0)
   }
-  const n = Math.floor(t * 24), s = Math.max(1, H / 960) * N, ox = -hash(n) * s, oy = -hash(n + 7) * s
+  const n = flicker(t, rate), s = Math.max(1, H / 960) * N, ox = -hash(n) * s, oy = -hash(n + 7) * s
   ctx.save(); ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = clamp(amt) * 0.35
   for (let y = oy; y < H; y += s) for (let x = ox; x < W; x += s) ctx.drawImage(tile, x, y, s, s)
   ctx.restore()
@@ -113,7 +118,7 @@ function transition(ctx: Ctx, env: Env, kind: string, a: Clip | undefined, b: Cl
     }
     case 'blur': { const bl = Math.sin(p * Math.PI) * H * 0.02; put(A.c, 0, 0, 1, 1, `blur(${bl.toFixed(1)}px)`); put(B.c, 0, 0, e, 1, `blur(${bl.toFixed(1)}px)`); break }
     case 'glitch': {
-      const src = p < 0.5 ? A.c : B.c, n = Math.floor(t * 24), k = Math.sin(p * Math.PI); put(src)
+      const src = p < 0.5 ? A.c : B.c, n = flicker(t, rate), k = Math.sin(p * Math.PI); put(src)
       for (let i = 0; i < 9; i++) { const y = hash(n * 13 + i) * H, h = H * (0.02 + hash(n + i) * 0.07); ctx.drawImage(src, 0, y, W, h, (hash(n * 3 + i) - 0.5) * W * 0.25 * k, y, W, h) }
       break
     }
@@ -212,6 +217,7 @@ function drawGraphic(ctx: Ctx, c: Clip, t: number, W: number, H: number) {
 }
 
 export function renderFrame(ctx: Ctx, tl: Timeline, t: number, env: Env, W = tl.width, H = tl.height) {
+  rate = tl.fps || 30
   ctx.save(); ctx.globalAlpha = 1; ctx.filter = 'none'; ctx.fillStyle = tl.background ?? '#000'; ctx.fillRect(0, 0, W, H)
   const trans = tl.tracks.filter(x => x.type === 'transition' && !x.hidden).flatMap(x => active(x, t))[0]
   // Tracks are listed top to bottom, so paint in reverse.

@@ -13,3 +13,4 @@
 - A weekly quota hold was cleared by a successful probe even above the reserve. It now stays until reported use drops below it.
 - The page fetcher refuses private network addresses on every redirect.
 - The first run of the setup script failed: mflux declares torch 2.13+, Kokoro needs 2.9.1, and a spaCy package was unlisted. Both are now pinned (`ml/overrides.txt`), tested in fresh environments.
+- Reels looked as if they hung in playback. Grain changed 24 times a second in 30 fps video, repeating every fifth frame, and the punch-in move was almost still before its jump. Grain now follows the frame rate and the punch-in keeps moving; both have tests. The 5 s freeze check could not see either fault.
