@@ -120,7 +120,7 @@ def anthropic_api(system, prompt, schema, cfg):
 
 def ollama(system, prompt, schema, cfg):
     model = cfg.get("model") or "qwen3.5:9b"
-    body = {"model": model, "stream": False, "think": False, "keep_alive": "3m", "options": {"num_ctx": 12288, "temperature": .7, "num_predict": 6000}, "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
+    body = {"model": model, "stream": False, "think": False, "keep_alive": "3m", "options": {"num_ctx": 12288, "temperature": .7, "num_predict": cfg.get("max_tokens", 6000)}, "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
     if schema: body["format"] = schema
     with GPU:
         try: r = httpx.post(config.OLLAMA_URL + "/api/chat", json=body, timeout=900)
@@ -168,6 +168,7 @@ def check(data, schema, path="$"):
 def route(op):
     r = get_setting("routes"); names = r.get(op) or r["default"]; prov = {**DEFAULTS["providers"], **get_setting("providers")}; paid = get_setting("allow_paid")
     return [(n, prov[n]) for n in names if n in ADAPTERS and prov.get(n, {}).get("enabled") and (paid or n not in PAID)]
+ROOM = {"check": 2000, "query": 300} # tokens; when a small model rambles on a short task, stop it early and ask again
 def unbounded(s):
     """Array limits keep a small local model from rambling. Hosted structured output does not accept them, so only Ollama gets them."""
     if isinstance(s, dict): return {k: unbounded(v) for k, v in s.items() if k not in ("minItems", "maxItems")}
@@ -181,7 +182,7 @@ def run(op, system, prompt, schema=None, project_id=None, validate=None):
         for attempt in range(3):
             t0 = time.time(); call = dict(provider=name, model=cfg.get("model", ""), op=op, project_id=project_id, request=(prompt + extra)[-12000:])
             try:
-                data, ti, to, model = ADAPTERS[name](system, prompt + extra, schema if name == "ollama" else unbounded(schema), cfg)
+                data, ti, to, model = ADAPTERS[name](system, prompt + extra, schema, {**cfg, "max_tokens": ROOM.get(op, 6000)}) if name == "ollama" else ADAPTERS[name](system, prompt + extra, unbounded(schema), cfg)
                 if schema: check(data, schema)
                 if validate: validate(data)
             except Limited as e:

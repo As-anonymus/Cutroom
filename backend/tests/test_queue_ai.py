@@ -97,3 +97,10 @@ def test_a_scan_runs_from_the_queue_and_saves_topics(monkeypatch):
     with session() as s: enqueue("research", {"insights": False}, s=s)
     run_job(claim("net", "w"))
     with session() as s: j = s.query(Job).one(); assert j.status == "succeeded", j.error; assert s.query(Topic).one().title == item["title"]
+
+def test_short_tasks_get_a_short_limit_on_the_local_model(monkeypatch):
+    from app import ai, content
+    got = []
+    def fake(system, prompt, schema, cfg): got.append((cfg["max_tokens"], schema["properties"]["claims"]["maxItems"])); return dict(claims=[], policy_risk="none", policy_note=""), 1, 1, "m"
+    monkeypatch.setitem(ai.ADAPTERS, "ollama", fake); monkeypatch.setattr(ai, "route", lambda op: [("ollama", {})])
+    ai.run("check", "s", "p", content.CHECK); assert got == [(2000, 14)]
