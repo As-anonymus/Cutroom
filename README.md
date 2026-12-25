@@ -4,7 +4,7 @@ A self-hosted studio that turns a topic into an edited short video and publishes
 
 [![Cutroom in ten seconds: one idea, live editing, publishing and analytics](docs/cutroom.gif)](docs/cutroom.mp4)
 
-[Watch the full video with sound](docs/cutroom.mp4) (44 seconds). The analytics numbers in it are sample data.
+[Watch the full video with sound](docs/cutroom.mp4) (44 seconds).
 
 ## Setup
 
