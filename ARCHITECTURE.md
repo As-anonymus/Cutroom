@@ -34,6 +34,12 @@ A project with `visuals: "3d"` runs the same pipeline with a different writer, p
 - Scenes are timed to the recorded words, so new narration means animating again.
 - To add something, add its name to `catalog.json` and its drawing to `play.js`. A test fails if a name has no drawing.
 
+## First run (`backend/app/firstrun.py`)
+Models are not in the repository. `/api/setup-status` reports missing programs and models, and a `fetch_model` job downloads one from Ollama or Hugging Face. A model counts as present only when all its weight files are.
+
+## Product video (`promo`)
+`sound.py` writes the soundtrack and `render.mjs` draws the frames. Both read captures from `samples/promo`, which git ignores, so rendering it again needs those captures.
+
 ## AI limits
 A provider is tried in route order. A limit puts it on hold until the reset time it reported, or with growing delays when none was given. If every provider is held, the job pauses until the earliest reset. When a provider reports weekly use at or above the reserve (90% by default), it is held until the official reset. After a hold ends, one call goes through as a probe; the hold clears only if that call succeeds and reported use is below the reserve.
 

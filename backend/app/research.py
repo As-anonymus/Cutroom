@@ -176,19 +176,28 @@ def insights(ids, brand_id=None):
                 if 1 <= x["n"] <= len(part) and (t := s.get(Topic, part[x["n"] - 1].id)): t.insight = {**x, "by": by}; t.category = x["category"][:60]
 
 # ---------- grounding for scripts
+def rich(text, limit):
+    """Keep the opening, then the passages with the most to say: figures, records, comparisons. In page order. The start of an article is mostly definitions."""
+    ps = [p.strip() for p in re.split(r"\n+", text) if len(p.strip()) > 45]
+    if sum(map(len, ps)) <= limit: return "\n".join(ps)
+    worth = lambda p: (len(re.findall(r"\d[\d,.]*", p)) + 3 * len(re.findall(r"\b(first|only|largest|longest|fastest|smallest|record|never|equivalent|larger than|longer than|as much as|every day|per day|despite|accident|failed|leak|surviv\w+|because)\b", p, re.I))) / (len(p) + 150)
+    keep, size = {0}, len(ps[0])
+    for i in sorted(range(1, len(ps)), key=lambda i: -worth(ps[i])):
+        if size + len(ps[i]) <= limit: keep.add(i); size += len(ps[i])
+    return "\n".join(ps[i] for i in sorted(keep))[:limit]
 def wiki_sources(query, n=2):
     r = get("https://en.wikipedia.org/w/api.php", params=dict(action="query", format="json", generator="search", gsrsearch=query[:280], gsrlimit=n, prop="extracts|info", inprop="url", explaintext=1, exlimit="max", exchars=1200)).json()
     out = []
     for p in sorted((r.get("query") or {}).get("pages", {}).values(), key=lambda p: p["index"]):
         full = get("https://en.wikipedia.org/w/api.php", params=dict(action="query", format="json", pageids=p["pageid"], prop="extracts", explaintext=1)).json()["query"]["pages"][str(p["pageid"])].get("extract", "")
         full = re.split(r"\n== (See also|References|Notes|External links)", full)[0]
-        out.append(dict(title=p["title"], url=p["fullurl"], publisher="Wikipedia", text=full[:4500]))
+        out.append(dict(title=p["title"], url=p["fullurl"], publisher="Wikipedia", text=rich(full, 6000)))
     return out
 def page_source(url, title):
     r = get(url, robots=True)
     if "html" not in r.headers.get("content-type", ""): return None
-    b = re.sub(r"(?is)<(script|style|nav|footer|aside|form|header).*?</\1>", " ", r.text); ps = [clean(p) for p in re.findall(r"(?is)<p[ >].*?</p>", b)]
-    t = " ".join(p for p in ps if len(p) > 70)[:4000]
+    b = re.sub(r"(?is)<(script|style|nav|footer|aside|form|header).*?</\1>", " ", r.text); ps = [(len(clean(m[0])) > (70 if m[1].lower() == "p" else 45) and clean(m[0])) or "" for m in re.finditer(r"(?is)<(p|li)[ >](?:(?!<li[ >]).)*?</\1>", b)] # fact pages keep their best material in lists
+    t = rich("\n".join(dict.fromkeys(p for p in ps if p)), 6000)
     return dict(title=title, url=url, publisher=urlsplit(url).netloc, text=t) if len(t) > 300 else None
 
 def gather(topic, query, brief=""):

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Respons
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select, update
-from . import ai, assemble, automation, config, content, generate, media, publish, research, security as sec, stories, synth
+from . import ai, assemble, automation, config, content, firstrun, generate, media, publish, research, security as sec, stories, synth
 from .db import DEFAULTS, AICall, Account, Asset, Audit, Automation, Base, Brand, Job, Metric, Post, Project, ProviderState, Secret, Topic, User, engine, get_setting, now, session, set_setting
 from .jobs import HANDLERS, enqueue
 
@@ -228,6 +228,9 @@ def thumb_file(i: str):
 
 # ---------- jobs
 GEN = {"gen_images", "gen_video", "gen_voice", "gen_music", "gen_sfx", "transcribe", "matte", "enhance"}
+def job_out(j):
+    """Payloads stay on the server; a download only says which model it is for."""
+    return {**j.dict("payload"), **({"model": j.payload.get("model")} if j.type == "fetch_model" else {})}
 class NewJob(BaseModel): type: str; payload: dict = {}; project_id: str | None = None
 @r.post("/jobs")
 def new_job(b: NewJob):
@@ -241,7 +244,7 @@ def jobs(project: str = "", active: bool = False, limit: int = 60):
         x = select(Job).order_by(Job.created_at.desc()).limit(min(limit, 200))
         if project: x = x.where(Job.project_id == project)
         if active: x = x.where(Job.status.in_(["queued", "running", "paused"]))
-        return [j.dict("payload") for j in s.scalars(x)]
+        return [job_out(j) for j in s.scalars(x)]
 @r.post("/jobs/{i}/{act}")
 def job_act(i: str, act: str):
     with session() as s:
@@ -261,7 +264,7 @@ async def ws(sock: WebSocket):
     if not await asyncio.to_thread(sec.user_for, sock.cookies.get("cutroom")) or (o and o.split("//")[-1] != sock.headers.get("host") and not re.match(r"https?://(localhost|127\.0\.0\.1)(:\d+)?$", o)): await sock.close(4401); return
     await sock.accept(); seen = {}
     def poll():
-        with session() as s: return [j.dict("payload") for j in s.scalars(select(Job).where(or_(Job.status.in_(["queued", "running", "paused"]), Job.updated_at > now() - timedelta(seconds=20))).limit(200))]
+        with session() as s: return [job_out(j) for j in s.scalars(select(Job).where(or_(Job.status.in_(["queued", "running", "paused"]), Job.updated_at > now() - timedelta(seconds=20))).limit(200))]
     async def push():
         while True:
             ch = [j for j in await asyncio.to_thread(poll) if seen.get(j["id"]) != (k := (j["status"], j["progress"], j["message"], j["error"])) and not seen.update({j["id"]: k})]
@@ -361,6 +364,12 @@ def ai_info():
         st = {x.name: x.dict() for x in s.scalars(select(ProviderState))}; week = now() - timedelta(days=7); us = {n: dict(calls=c, tokens_in=i or 0, tokens_out=o or 0) for n, c, i, o in s.execute(select(AICall.provider, func.count(), func.sum(AICall.tokens_in), func.sum(AICall.tokens_out)).where(AICall.created_at > week).group_by(AICall.provider))}
     av = {"claude_cli": (cli["logged_in"], "Signed in" if cli["logged_in"] else "Installed, not signed in" if cli["installed"] else "Not installed"), "ollama": (pr["ollama"]["model"] in loc, "Ready" if pr["ollama"]["model"] in loc else f"{pr['ollama']['model']} not downloaded" if loc else "Not running or no models"), "anthropic_api": (bool(sec.get_secret("anthropic_api_key")), "Key saved" if sec.get_secret("anthropic_api_key") else "No key"), "openai_compatible": (bool(pr["openai_compatible"].get("base_url")), "Configured" if pr["openai_compatible"].get("base_url") else "Not configured")}
     return {"stage": stories.CAT, "providers": [dict(id=k, name=ai.LABEL[k], paid=k in ai.PAID, **pr[k], available=av[k][0], detail=av[k][1], state=st.get(k), usage=us.get(k)) for k in ai.ADAPTERS], "routes": get_setting("routes"), "local_models": loc, "allow_paid": get_setting("allow_paid"), "weekly_threshold": get_setting("weekly_threshold"), "ops": ["query", "discover", "script", "check", "storyboard", "metadata"], "registry": generate.REGISTRY, "voices": generate.VOICES, "sfx": list(synth.SFX_LEN), "moods": list(synth.MOODS), "formats": content.FORMATS, "captions": assemble.CAPTIONS, "generation": get_setting("generation")}
+@r.get("/setup-status")
+def setup_status(): return firstrun.status()
+@adm.post("/models/{k}/download")
+def model_download(k: str):
+    if k not in firstrun.MODELS: raise HTTPException(404, "Unknown model")
+    return {"job": enqueue("fetch_model", {"model": k}, dedupe=True)}
 @r.get("/ai/calls")
 def calls(project: str = ""):
     with session() as s: x = select(AICall).order_by(AICall.created_at.desc()).limit(100); return [c.dict() for c in s.scalars(x.where(AICall.project_id == project) if project else x)]

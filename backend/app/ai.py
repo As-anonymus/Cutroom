@@ -168,7 +168,7 @@ def check(data, schema, path="$"):
 def route(op):
     r = get_setting("routes"); names = r.get(op) or r["default"]; prov = {**DEFAULTS["providers"], **get_setting("providers")}; paid = get_setting("allow_paid")
     return [(n, prov[n]) for n in names if n in ADAPTERS and prov.get(n, {}).get("enabled") and (paid or n not in PAID)]
-ROOM = {"check": 2000, "query": 300} # tokens; when a small model rambles on a short task, stop it early and ask again
+ROOM = {"check": 2000, "facts": 2600, "query": 300} # tokens; when a small model rambles on a short task, stop it early and ask again
 def unbounded(s):
     """Array limits keep a small local model from rambling. Hosted structured output does not accept them, so only Ollama gets them."""
     if isinstance(s, dict): return {k: unbounded(v) for k, v in s.items() if k not in ("minItems", "maxItems")}

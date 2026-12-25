@@ -63,7 +63,7 @@ def build(p, assets):
             if fx == prev and not amb: x = None # the same effect twice running sounds like a template
             if x: T["sfx"]["clips"].append(dict(id=nid(), assetId=x["id"], name=x["name"], start=round(max(0, at), 3), duration=round(min(x["duration"], d if amb else 9), 3), volume=.16 if amb else .42, fadeIn=.2 if amb else 0, fadeOut=.3 if amb else .05, duck=.35))
         prev = fx
-        if s["text_overlay"]: T["text"]["clips"].append(dict(id=nid(), kind="text", sceneId=s["id"], text=s["text_overlay"], start=round(t + .25, 3), duration=round(min(2.6, d - .3), 3), y=-.29, anim="words", animOut="fade", style=dict(font="Bebas Neue", weight=400, size=.062, color="#ffffff", shadow=.8, letterSpacing=.02, maxWidth=.86)))
+        if s["text_overlay"]: T["text"]["clips"].append(dict(id=nid(), kind="text", sceneId=s["id"], text=s["text_overlay"], start=round(t + .25, 3), duration=round(d - .3 if s.get("big") else min(2.6, d - .3), 3), y=-.39 if s.get("big") else -.29, anim="words", animOut="fade", style=dict(font="Bebas Neue", weight=400, size=.1 if s.get("big") else .062, color="#ffd23f" if s.get("big") else "#ffffff", shadow=.8, letterSpacing=.02, maxWidth=.94 if s.get("big") else .86)))
         tl["markers"].append(dict(id=nid(), t=round(t, 3), label=f"{s['n']} {s['role']}")); t += d
     T["music"]["clips"].append(dict(id=nid(), assetId=board["music_id"], name="Score", start=0, duration=round(t, 3), volume=.34, duck=.55, fadeIn=.4, fadeOut=1.6))
     if o.get("progress_bar"): T["text"]["clips"].append(dict(id=nid(), kind="progress", name="Progress bar", start=0, duration=round(t, 3), y=.497, w=1, h=.006, style=dict(highlight="#ffd23f")))
@@ -126,7 +126,11 @@ def st_research(pid, p, brand, bd, prog, notes):
         d, _ = ai.run("query", "You turn a video brief into one encyclopedia search query of 2-5 words naming the main subject.", q[:1500], content.obj(query={"type": "string"}), pid); q = d["query"]
     found = research.gather(t, q, p["prompt"])
     if is3d(p) and p["options"].get("tale") == "fact" and not found: raise Fatal("No readable source was found, so the facts could not be checked. Paste a link to an article in the brief, or continue later: Wikipedia limits how often it can be asked")
-    save(pid, research={"query": q, "sources": found}, step="research")
+    res = {"query": q, "sources": found}
+    if is3d(p) and p["options"].get("tale") == "fact":
+        res["facts"] = stories.mine(res, q, pid)
+        if len(res["facts"]) < 4: raise Fatal(f"Only {len(res['facts'])} surprising, checkable facts were found, too few for a video worth watching. Paste a link to a detailed article in the brief")
+    save(pid, research=res, step="research")
 def st_script(pid, p, brand, bd, prog, notes):
     prior = " ".join(b["narration"] for b in p["script"]["beats"]) if p["script"] and notes else ""
     d = stories.write(p, brand, p["research"], notes, prior) if is3d(p) else content.write_script(p, brand, p["research"], notes, performance_note(), prior); save(pid, script=d, title=d["title"][:300] if p["options"].get("auto_title", True) else p["title"], step="script")
@@ -134,12 +138,13 @@ def st_check(pid, p, brand, bd, prog, notes):
     sc = p["script"]
     if is3d(p) and p["options"].get("tale") != "fact": return save(pid, script={**sc, "check": content.fact_check(p, sc, p["research"]) if p["options"].get("tale") == "known" else stories.review(p, sc)}, step="check")
     write = (lambda n, prior: stories.write(p, brand, p["research"], n, prior)) if is3d(p) else (lambda n, prior: content.write_script(p, brand, p["research"], n, prior=prior))
-    ck = content.fact_check(p, sc, p["research"])
+    basis = stories.proof(p["research"] or {}) if is3d(p) else p["research"]; ck = content.fact_check(p, sc, basis)
     bad = lambda k: [c["claim"] for c in k["claims"] if not c["supported"] and not c["from_brief"]]
     if bad(ck) and (p["research"] or {}).get("sources"):
         prog(.5, "Rewriting claims the sources do not support")
-        new = write((notes + "\n" if notes else "") + "These claims have no support in the sources. Cut them or replace them with something the sources do say: " + "; ".join(bad(ck)), " ".join(b["narration"] for b in sc["beats"])); nk = content.fact_check(p, new, p["research"])
+        new = write((notes + "\n" if notes else "") + "These claims have no support in the sources. Cut them or replace them with something the sources do say: " + "; ".join(bad(ck)), " ".join(b["narration"] for b in sc["beats"])); nk = content.fact_check(p, new, basis)
         if len(bad(nk)) < len(bad(ck)) and new["quality"]["score"] >= sc["quality"]["score"] - 14: sc, ck = new, nk
+        if is3d(p) and bad(ck): sc, ck = stories.cut(sc, ck, bad(ck)) # a fact video says nothing it cannot back up
     save(pid, script={**sc, "check": ck}, step="check")
 def st_storyboard(pid, p, brand, bd, prog, notes): save(pid, storyboard=stories.storyboard(p, p["script"], notes) if is3d(p) else content.storyboard(p, p["script"], brand, notes), step="storyboard")
 def _scenes(pid, field, ids):

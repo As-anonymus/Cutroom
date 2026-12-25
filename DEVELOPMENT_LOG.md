@@ -23,3 +23,6 @@
 - New narration changes scene lengths, so redoing it in a 3D story also animates the scenes again.
 - Discover's scan crashed at once: a helper added above `research()` had taken over its job decorator, and scans were only ever tested by calling the function directly. A test now runs one through the queue, and the page shows a failed scan.
 - 3D stories offered only an invented story or a traditional tale, so a real topic from Discover came out as made-up history. Added "Real facts, told by characters", chosen by default when a topic is sent from Discover. It stops with a reason when no source can be read.
+- Fact videos were vague. The source text was cut to one paragraph and bullet lists were dropped, and the writer used a story prompt. Facts are now picked out with a word-for-word quote checked in code, each line gets one fact, unsupported lines are cut, and the key figure is shown large above the characters.
+- Added AI Models > Setup: what this computer still needs, with a download button per model. Tested in an empty model folder, which exposed two faults, both fixed: a running download still showed its Download button, and a model in several parts counted as downloaded after its first small file.
+- Added `promo/`, which draws the product video from real captures of the app. Its analytics numbers are samples and are labelled so on screen.
