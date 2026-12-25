@@ -13,7 +13,7 @@ You need a Mac with Apple Silicon and 16 GB of memory for everything here. About
 1. Install [Homebrew](https://brew.sh) if you do not have it, and Google Chrome, Chromium, Edge or Brave.
 2. Get the code and run the setup. It installs Node, FFmpeg, uv, eSpeak NG and Ollama if they are missing, then the Python environments and the writing model.
 
-        git clone https://github.com/As-anonymus/cutroom.git
+        git clone https://github.com/As-anonymus/Cutroom.git cutroom
         cd cutroom
         npm run setup
 
