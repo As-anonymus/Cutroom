@@ -2,6 +2,10 @@
 
 A self-hosted studio that turns a topic into an edited short video and publishes it through official platform APIs. It runs on your own computer and costs nothing by default.
 
+[![Cutroom in ten seconds: one idea, live editing, publishing and analytics](docs/cutroom.gif)](docs/cutroom.mp4)
+
+[Watch the full video with sound](docs/cutroom.mp4) (44 seconds). The analytics numbers in it are sample data.
+
 ## Setup
 
 You need a Mac with Apple Silicon and 16 GB of memory for everything here. About 20 GB of free disk space is comfortable. On Linux the picture model is not available; the rest is less tested.
