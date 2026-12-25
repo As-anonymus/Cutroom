@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Respons
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select, update
-from . import ai, assemble, automation, config, content, generate, media, publish, research, security as sec, synth
+from . import ai, assemble, automation, config, content, generate, media, publish, research, security as sec, stories, synth
 from .db import DEFAULTS, AICall, Account, Asset, Audit, Automation, Base, Brand, Job, Metric, Post, Project, ProviderState, Secret, Topic, User, engine, get_setting, now, session, set_setting
 from .jobs import HANDLERS, enqueue
 
@@ -83,6 +83,7 @@ def patch_topic(i: str, b: TopicPatch):
 class Options(BaseModel):
     format: str = "mini documentary"; duration: int = Field(40, ge=10, le=180); aspect: str = Field("9:16", pattern="^(9:16|16:9|1:1|4:5)$"); style: str = Field("", max_length=400); tone: str = Field("", max_length=200); language: str = Field("English", max_length=40)
     voice: str | None = None; voice_speed: float | None = Field(None, ge=.6, le=1.6); captions: str = "bold"; archive: bool = True; approve_storyboard: bool = False; progress_bar: bool = False; video_provider: str = "none"
+    visuals: str = Field("images", pattern="^(images|3d)$"); look: str = Field("block", pattern="^(block|clay)$"); tale: str = Field("original", pattern="^(original|known)$")
 class NewProject(BaseModel): title: str = Field("", max_length=300); prompt: str = Field("", max_length=6000); topic_id: str | None = None; brand_id: str | None = None; campaign: str = Field("", max_length=120); options: Options = Options(); mode: str = Field("generate", pattern="^(generate|blank)$")
 LIST_SKIP = ("timeline", "research", "script", "storyboard")
 @r.get("/projects")
@@ -147,7 +148,9 @@ def run(i: str, b: Run):
         if busy(s, i): raise HTTPException(409, "This project is already being generated")
         s.execute(update(Job).where(Job.project_id == i, Job.type == "pipeline", Job.status == "paused").values(status="cancelled"))
         if b.action in ("visuals", "voice") and p.storyboard: f = "asset_id" if b.action == "visuals" else "voice_id"; p.storyboard = {**p.storyboard, "scenes": [{**x, f: None} for x in p.storyboard["scenes"]], **({"music_id": None} if f == "voice_id" else {})}
-        return {"job": enqueue("pipeline", {"redo": REDO.get(b.action, []), "notes": b.notes, "approved": b.action != "script" and b.action != "storyboard"}, i, s=s)}
+        redo = REDO.get(b.action, [])
+        if b.action == "voice" and p.storyboard and p.options.get("visuals") == "3d": p.storyboard = {**p.storyboard, "scenes": [{**x, "asset_id": None} for x in p.storyboard["scenes"]]}; redo = [*redo, "visuals"] # 3D scenes are timed to the words
+        return {"job": enqueue("pipeline", {"redo": redo, "notes": b.notes, "approved": b.action != "script" and b.action != "storyboard"}, i, s=s)}
 class SceneRun(BaseModel): scene: str; prompt: str = Field(max_length=2000)
 @r.post("/projects/{i}/scene-image")
 def scene_image(i: str, b: SceneRun):
@@ -357,7 +360,7 @@ def ai_info():
     with session() as s:
         st = {x.name: x.dict() for x in s.scalars(select(ProviderState))}; week = now() - timedelta(days=7); us = {n: dict(calls=c, tokens_in=i or 0, tokens_out=o or 0) for n, c, i, o in s.execute(select(AICall.provider, func.count(), func.sum(AICall.tokens_in), func.sum(AICall.tokens_out)).where(AICall.created_at > week).group_by(AICall.provider))}
     av = {"claude_cli": (cli["logged_in"], "Signed in" if cli["logged_in"] else "Installed, not signed in" if cli["installed"] else "Not installed"), "ollama": (pr["ollama"]["model"] in loc, "Ready" if pr["ollama"]["model"] in loc else f"{pr['ollama']['model']} not downloaded" if loc else "Not running or no models"), "anthropic_api": (bool(sec.get_secret("anthropic_api_key")), "Key saved" if sec.get_secret("anthropic_api_key") else "No key"), "openai_compatible": (bool(pr["openai_compatible"].get("base_url")), "Configured" if pr["openai_compatible"].get("base_url") else "Not configured")}
-    return {"providers": [dict(id=k, name=ai.LABEL[k], paid=k in ai.PAID, **pr[k], available=av[k][0], detail=av[k][1], state=st.get(k), usage=us.get(k)) for k in ai.ADAPTERS], "routes": get_setting("routes"), "local_models": loc, "allow_paid": get_setting("allow_paid"), "weekly_threshold": get_setting("weekly_threshold"), "ops": ["query", "discover", "script", "check", "storyboard", "metadata"], "registry": generate.REGISTRY, "voices": generate.VOICES, "sfx": list(synth.SFX_LEN), "moods": list(synth.MOODS), "formats": content.FORMATS, "captions": assemble.CAPTIONS, "generation": get_setting("generation")}
+    return {"stage": stories.CAT, "providers": [dict(id=k, name=ai.LABEL[k], paid=k in ai.PAID, **pr[k], available=av[k][0], detail=av[k][1], state=st.get(k), usage=us.get(k)) for k in ai.ADAPTERS], "routes": get_setting("routes"), "local_models": loc, "allow_paid": get_setting("allow_paid"), "weekly_threshold": get_setting("weekly_threshold"), "ops": ["query", "discover", "script", "check", "storyboard", "metadata"], "registry": generate.REGISTRY, "voices": generate.VOICES, "sfx": list(synth.SFX_LEN), "moods": list(synth.MOODS), "formats": content.FORMATS, "captions": assemble.CAPTIONS, "generation": get_setting("generation")}
 @r.get("/ai/calls")
 def calls(project: str = ""):
     with session() as s: x = select(AICall).order_by(AICall.created_at.desc()).limit(100); return [c.dict() for c in s.scalars(x.where(AICall.project_id == project) if project else x)]

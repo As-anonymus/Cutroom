@@ -2,7 +2,7 @@
 import json, math, re, subprocess, tempfile, uuid
 from pathlib import Path
 from sqlalchemy import select
-from . import ai, config, content, generate, media, research, synth
+from . import ai, config, content, generate, media, research, stories, synth
 from .db import Asset, Brand, Project, Topic, get_setting, now, session
 from .jobs import Cancelled, Fatal, enqueue, handler
 
@@ -33,20 +33,24 @@ def blank(aspect="9:16", fps=30):
     w, h = generate.SIZES[aspect]
     return dict(version=1, width=w, height=h, fps=fps, background="#000000", markers=[], tracks=[track("text", "Titles"), track("subtitle", "Captions"), track("image", "Images"), track("overlay", "B-roll"), track("transition", "Transitions"), track("video", "Main video"), track("voice", "Voiceover"), track("sfx", "Sound effects"), track("music", "Music")])
 
+def is3d(p): return p["options"].get("visuals") == "3d"
+def scene_len(s, i, n, voice, fps=30):
+    pad = s.get("pad") or (.55 if s["role"] in ("hook", "turn") else .3 if i < n - 1 else 1.1); return round((voice + pad) * fps) / fps
+def lead_in(i): return .08 if i == 0 else .12
+
 def build(p, assets):
     o = p["options"]; board = p["storyboard"]; tl = blank(o.get("aspect", "9:16")); T = {t["type"]: t for t in tl["tracks"]}; t = 0.0; scenes = board["scenes"]
     look = {"dark": dict(saturation=.82, contrast=1.1, vignette=.45), "tense": dict(saturation=.85, contrast=1.1, vignette=.4), "epic": dict(contrast=1.08, vignette=.3), "calm": dict(saturation=.95), "uplifting": dict(saturation=1.06, temperature=.15)}.get(board["mood"], dict(contrast=1.04, vignette=.25))
     prev = None
     for i, s in enumerate(scenes):
-        v = assets[s["voice_id"]]; pad = .55 if s["role"] in ("hook", "turn") else .3 if i < len(scenes) - 1 else 1.1
-        d = round((v["duration"] + pad) * tl["fps"]) / tl["fps"]; a = assets[s["asset_id"]]; lead = .08 if i == 0 else .12
+        v = assets[s["voice_id"]]; d = scene_len(s, i, len(scenes), v["duration"], tl["fps"]); a = assets[s["asset_id"]]; lead = lead_in(i); toon = a.get("model") == stories.MODEL
         shots = max(1, min(3, round(d / 3.4))) if a["kind"] == "image" else 1 # one still held for 6 s feels static, so reframe it
         cams = [s["camera"]] + (["punch-in", "drift"] if s["camera"] != "punch-in" else ["drift", "zoom-out"])
         for k in range(shots):
-            c = dict(id=nid(), assetId=a["id"], sceneId=s["id"], name=f"Scene {s['n']}" + (f" cut {k+1}" if shots > 1 else ""), start=round(t + d * k / shots, 4), duration=round(d / shots, 4), fit="cover", motion=cams[k] if a["kind"] == "image" else "none", motionAmount=.14 if k == 0 else .1, color={**look, "grain": .25})
+            c = dict(id=nid(), assetId=a["id"], sceneId=s["id"], name=f"Scene {s['n']}" + (f" cut {k+1}" if shots > 1 else ""), start=round(t + d * k / shots, 4), duration=round(d / shots, 4), fit="cover", motion=cams[k] if a["kind"] == "image" else "none", motionAmount=.14 if k == 0 else .1, color={} if toon else {**look, "grain": .25})
             if k: c["scale"] = [1, 1.32, 1.14][k]; c["y"] = [0, .05, -.03][k]
             if a["kind"] == "image" and a["width"] > a["height"] * 1.15 and tl["height"] > tl["width"]: c.update(fit="contain", bgBlur=True, scale=1.55 if not k else 1.8)
-            if a["kind"] == "video": c["speed"] = round(max(.6, min(1, a["duration"] / d)), 3); c["volume"] = .25
+            if a["kind"] == "video": c["speed"] = 1 if toon else round(max(.6, min(1, a["duration"] / d)), 3); c["volume"] = .25
             T["video"]["clips"].append(c)
         T["voice"]["clips"].append(dict(id=nid(), assetId=v["id"], sceneId=s["id"], name=f"VO {s['n']}", start=round(t + lead, 3), duration=round(v["duration"], 3), volume=1, fadeIn=.01, fadeOut=.03))
         T["subtitle"]["clips"] += [{**c, "sceneId": s["id"]} for c in caption_clips(v["words"] or [], t + lead, o.get("captions", "bold"), v["duration"] + .1)]
@@ -115,6 +119,7 @@ def pipeline(ctx):
     return {"project_id": pid}
 
 def st_research(pid, p, brand, bd, prog, notes):
+    if is3d(p) and p["options"].get("tale") != "known": return save(pid, research={"query": "", "sources": []}, step="research") # an invented story has nothing to look up
     with session() as s: t = s.get(Topic, p["topic_id"]) if p["topic_id"] else None; t = t.dict() if t else None
     q = p["options"].get("research_query") or (t or {}).get("title") or p["prompt"] or p["title"]
     if len(q.split()) > 8:
@@ -122,22 +127,33 @@ def st_research(pid, p, brand, bd, prog, notes):
     save(pid, research={"query": q, "sources": research.gather(t, q, p["prompt"])}, step="research")
 def st_script(pid, p, brand, bd, prog, notes):
     prior = " ".join(b["narration"] for b in p["script"]["beats"]) if p["script"] and notes else ""
-    d = content.write_script(p, brand, p["research"], notes, performance_note(), prior); save(pid, script=d, title=d["title"][:300] if p["options"].get("auto_title", True) else p["title"], step="script")
+    d = stories.write(p, brand, p["research"], notes, prior) if is3d(p) else content.write_script(p, brand, p["research"], notes, performance_note(), prior); save(pid, script=d, title=d["title"][:300] if p["options"].get("auto_title", True) else p["title"], step="script")
 def st_check(pid, p, brand, bd, prog, notes):
-    sc = p["script"]; ck = content.fact_check(p, sc, p["research"]); bad = lambda k: [c["claim"] for c in k["claims"] if not c["supported"] and not c["from_brief"]]
+    sc = p["script"]
+    if is3d(p): return save(pid, script={**sc, "check": content.fact_check(p, sc, p["research"]) if p["options"].get("tale") == "known" else stories.review(p, sc)}, step="check")
+    ck = content.fact_check(p, sc, p["research"])
+    bad = lambda k: [c["claim"] for c in k["claims"] if not c["supported"] and not c["from_brief"]]
     if bad(ck) and (p["research"] or {}).get("sources"):
         prog(.5, "Rewriting claims the sources do not support")
         new = content.write_script(p, brand, p["research"], (notes + "\n" if notes else "") + "These claims have no support in the sources. Cut them or replace them with something the sources do say: " + "; ".join(bad(ck)), prior=" ".join(b["narration"] for b in sc["beats"])); nk = content.fact_check(p, new, p["research"])
         if len(bad(nk)) < len(bad(ck)) and new["quality"]["score"] >= sc["quality"]["score"] - 14: sc, ck = new, nk
     save(pid, script={**sc, "check": ck}, step="check")
-def st_storyboard(pid, p, brand, bd, prog, notes): save(pid, storyboard=content.storyboard(p, p["script"], brand, notes), step="storyboard")
+def st_storyboard(pid, p, brand, bd, prog, notes): save(pid, storyboard=stories.storyboard(p, p["script"], notes) if is3d(p) else content.storyboard(p, p["script"], brand, notes), step="storyboard")
 def _scenes(pid, field, ids):
     with session() as s: p = s.get(Project, pid); b = json.loads(json.dumps(p.storyboard)); [x.update({field: ids[x["id"]]}) for x in b["scenes"] if x["id"] in ids]; p.storyboard = b
 def st_voice(pid, p, brand, bd, prog, notes):
     todo = [s for s in p["storyboard"]["scenes"] if not s.get("voice_id")]; g = get_setting("generation"); o = p["options"]
     if todo: _scenes(pid, "voice_id", dict(zip([s["id"] for s in todo], generate.voices([dict(text=s["narration"], name=f"{p['title'][:50]} VO {s['n']}") for s in todo], o.get("voice") or bd.get("voice_id") or g["voice"], float(o.get("voice_speed") or g["voice_speed"]), pid, bd.get("pronunciations"), prog))))
     save(pid, step="voice")
+def animate(pid, p, only=None, prog=None):
+    b = p["storyboard"]; n = len(b["scenes"]); items = []
+    with session() as s:
+        for i, x in enumerate(b["scenes"]):
+            if x["id"] in only if only else not x.get("asset_id"):
+                v = s.get(Asset, x["voice_id"]); k = lead_in(i); items.append((x, scene_len(x, i, n, v.duration), [dict(w=w["w"], s=w["s"] + k, e=w["e"] + k) for w in v.words or []]))
+    if items: ai.free_local_llm(); return stories.render(b, items, p["options"].get("aspect", "9:16"), p["options"].get("look", "block"), pid, prog, lambda x, i: _scenes(pid, "asset_id", {x["id"]: i}))
 def st_visuals(pid, p, brand, bd, prog, notes):
+    if is3d(p): animate(pid, p, prog=prog); return save(pid, step="visuals")
     b = p["storyboard"]; asp = p["options"].get("aspect", "9:16"); todo = [s for s in b["scenes"] if not s.get("asset_id")]; gen, used = [], set()
     for s in todo:
         aid = None
@@ -239,7 +255,9 @@ def quality(p):
 def j_scene(ctx):
     """Reshoot one scene and swap it everywhere it appears on the timeline."""
     pid = ctx.project_id; p = load(pid); b = p["storyboard"]; s = next(x for x in b["scenes"] if x["id"] == ctx.payload["scene"]); pr = ctx.payload["prompt"]
-    i = generate.images([dict(prompt=content.image_prompt({**s, "image_prompt": pr}, b), name=f"Scene {s['n']}")], p["options"].get("aspect", "9:16"), pid, on=ctx.progress)[0]
+    if is3d(p) and not s.get("voice_id"): raise Fatal("Record the narration first. 3D scenes are timed to the words")
+    if is3d(p): i = animate(pid, p, [s["id"]], ctx.progress)[s["id"]]
+    else: i = generate.images([dict(prompt=content.image_prompt({**s, "image_prompt": pr}, b), name=f"Scene {s['n']}")], p["options"].get("aspect", "9:16"), pid, on=ctx.progress)[0]
     with session() as q:
         x = q.get(Project, pid); nb = json.loads(json.dumps(x.storyboard)); [c.update(asset_id=i, image_prompt=pr) for c in nb["scenes"] if c["id"] == s["id"]]; x.storyboard = nb
         if x.timeline:

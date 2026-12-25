@@ -15,6 +15,7 @@ REGISTRY = [
     R("flux_local", "image", "FLUX.2 [klein] 4B, 4-bit", "Apache-2.0", "Yes", "local", False, "Apple Silicon, 16 GB", "Text to image and reference-guided editing through mflux."),
     R("zimage", "image", "Z-Image Turbo", "Apache-2.0", "Yes", "local", False, "Apple Silicon, 16 GB+", "Strong alternative. Heavier than FLUX.2 klein on this machine.", False),
     R("archive", "image", "Openverse and Wikimedia photos", "Per item: CC0, PD, CC BY", "Yes, with credit", "remote", False, "Internet", "Real openly licensed photos. Licence and credit stored per asset."),
+    R("cutroom_3d", "video", "Cutroom 3D stories", "Yours", "Yes", "local", False, "Chrome, Chromium or Edge", "Animated by code from a scene plan, using three.js. Not generative video."),
     R("motion_still", "video", "Animated stills", "Built in", "Yes", "local", False, "Nothing", "Camera moves on images in the compositor. Not generative video."),
     R("comfyui", "video", "ComfyUI server: Wan 2.2, LTX, HunyuanVideo", "Depends on model loaded", "Check model", "self-hosted", False, "A GPU machine you control", "Runs your exported API workflow. Text and image to video."),
     R("replicate", "video", "Replicate hosted models", "Depends on model", "Check model", "remote", True, "API token, billed per run", "Remote inference. Off unless paid providers are allowed."),

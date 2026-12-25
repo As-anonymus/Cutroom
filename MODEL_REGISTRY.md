@@ -9,6 +9,7 @@ Generated from `REGISTRY` in `backend/app/generate.py`, which also feeds the AI 
 | FLUX.2 [klein] 4B, 4-bit | image | Apache-2.0 | Yes | local | free | yes | Apple Silicon, 16 GB |
 | Z-Image Turbo | image | Apache-2.0 | Yes | local | free | no | Apple Silicon, 16 GB+ |
 | Openverse and Wikimedia photos | image | Per item: CC0, PD, CC BY | Yes, with credit | remote | free | yes | Internet |
+| Cutroom 3D stories | video | Yours | Yes | local | free | yes | Chrome, Chromium or Edge |
 | Animated stills | video | Built in | Yes | local | free | yes | Nothing |
 | ComfyUI server: Wan 2.2, LTX, HunyuanVideo | video | Depends on model loaded | Check model | self-hosted | free | yes | A GPU machine you control |
 | Replicate hosted models | video | Depends on model | Check model | remote | paid | yes | API token, billed per run |

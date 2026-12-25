@@ -25,6 +25,7 @@ RUN uv venv --python 3.11 ml/.venv && uv pip install --python ml/.venv/bin/pytho
 COPY backend backend
 COPY renderer renderer
 COPY shared shared
+COPY scenes3d scenes3d
 COPY --from=web /app/web/dist web/dist
 RUN useradd -m studio && mkdir /data && chown studio /data
 USER studio

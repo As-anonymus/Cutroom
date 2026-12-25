@@ -168,6 +168,10 @@ def check(data, schema, path="$"):
 def route(op):
     r = get_setting("routes"); names = r.get(op) or r["default"]; prov = {**DEFAULTS["providers"], **get_setting("providers")}; paid = get_setting("allow_paid")
     return [(n, prov[n]) for n in names if n in ADAPTERS and prov.get(n, {}).get("enabled") and (paid or n not in PAID)]
+def unbounded(s):
+    """Array limits keep a small local model from rambling. Hosted structured output does not accept them, so only Ollama gets them."""
+    if isinstance(s, dict): return {k: unbounded(v) for k, v in s.items() if k not in ("minItems", "maxItems")}
+    return [unbounded(x) for x in s] if isinstance(s, list) else s
 def run(op, system, prompt, schema=None, project_id=None, validate=None):
     errors, waits = [], []
     for name, cfg in route(op):
@@ -177,7 +181,7 @@ def run(op, system, prompt, schema=None, project_id=None, validate=None):
         for attempt in range(3):
             t0 = time.time(); call = dict(provider=name, model=cfg.get("model", ""), op=op, project_id=project_id, request=(prompt + extra)[-12000:])
             try:
-                data, ti, to, model = ADAPTERS[name](system, prompt + extra, schema, cfg)
+                data, ti, to, model = ADAPTERS[name](system, prompt + extra, schema if name == "ollama" else unbounded(schema), cfg)
                 if schema: check(data, schema)
                 if validate: validate(data)
             except Limited as e:

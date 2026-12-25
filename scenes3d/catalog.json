@@ -1,0 +1,16 @@
+{
+  "kinds": ["person", "king", "queen", "wizard", "robot", "demon", "ganesha", "kartikeya", "shiva", "parvati", "krishna", "rama", "hanuman", "dog", "cat", "lion", "cow", "elephant", "rabbit", "mouse", "peacock"],
+  "colors": ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "white", "black", "brown", "gray"],
+  "skins": ["light", "tan", "brown", "dark"],
+  "hair": ["short", "long", "bun", "spiky", "none"],
+  "hats": ["none", "cap", "beanie", "crown", "turban"],
+  "extras": ["none", "cape", "backpack", "beard", "glasses"],
+  "ages": ["child", "adult"],
+  "places": ["town", "village", "forest", "snow", "palace", "temple", "lava", "sky", "space", "beach", "room", "school"],
+  "times": ["day", "sunset", "night"],
+  "actions": ["idle", "talk", "walk", "run", "jump", "cheer", "sad", "angry", "scared", "laugh", "think", "point", "wave", "pray", "sit", "sleep", "dance", "fly", "fight", "fall"],
+  "spots": ["left", "center", "right", "back"],
+  "props": ["none", "mango", "chest", "trophy", "sword", "book", "ball", "globe", "door", "lamp", "heart", "crystal", "bulb", "cake", "rock", "tree"],
+  "effects": ["none", "confetti", "hearts", "stars", "snow", "rain", "sparks", "smoke"],
+  "shots": ["wide", "medium", "close", "low", "high", "orbit"]
+}

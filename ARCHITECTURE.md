@@ -19,9 +19,19 @@
 | `research.py` | Discovery sources, scoring, source text for scripts |
 | `content.py` | Script writer, style checks, fact check, storyboard, titles |
 | `generate.py`, `synth.py`, `media.py` | Images, voice, music, effects, asset library |
+| `stories.py` | 3D stories: story writer, stage planner, scene renderer |
 | `assemble.py` | Pipeline, automatic edit, render, quality checks |
 | `publish.py`, `automation.py` | OAuth, uploads, metrics, schedules, auto-publish gate |
 | `security.py`, `api.py` | Sessions, encryption, rate limits, audit, routes |
+
+## 3D animated stories (`scenes3d`)
+A project with `visuals: "3d"` runs the same pipeline with a different writer, planner and visuals step.
+- `catalog.json` lists every character, place, action, object, effect and shot. The planner's instructions, the plan reader and the scene editor are all built from it, so a plan can only ask for things that can be drawn.
+- The planner writes one short line per scene, and `stories.read_plan` turns it into fields, repairing small slips. As full JSON the same plan took the local model over five minutes; as lines it takes about 30 seconds.
+- `play.js` draws a plan. `kit.js` holds the characters and shapes. `ganesha.js` and `lava-tower.js` are two hand-made stories.
+- `render.mjs` opens headless Chrome and writes one MP4 per scene. Each pose is a function of time, so scenes render in parallel and one scene can be redone alone.
+- Scenes are timed to the recorded words, so new narration means animating again.
+- To add something, add its name to `catalog.json` and its drawing to `play.js`. A test fails if a name has no drawing.
 
 ## AI limits
 A provider is tried in route order. A limit puts it on hold until the reset time it reported, or with growing delays when none was given. If every provider is held, the job pauses until the earliest reset. When a provider reports weekly use at or above the reserve (90% by default), it is held until the official reset. After a hold ends, one call goes through as a probe; the hold clears only if that call succeeds and reported use is below the reserve.

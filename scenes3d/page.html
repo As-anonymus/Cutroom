@@ -1,0 +1,16 @@
+<!doctype html><meta charset=utf8><style>body{margin:0;background:#000}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+const post = (u, b) => fetch(u, { method: 'POST', body: b })
+addEventListener('error', e => post('/fail', e.message + ' ' + e.filename + ':' + e.lineno)); addEventListener('unhandledrejection', e => post('/fail', String(e.reason?.stack ?? e.reason)))
+const job = await (await fetch('/job')).json(), { THREE } = await import('./kit.js'), story = await import(`./${job.story}.js`)
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(job.w, job.h); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; document.body.append(r.domElement)
+const cam = new THREE.PerspectiveCamera(40, job.w / job.h, .1, 160), shot = (p, l, f) => { cam.fov = f; cam.position.set(...p); cam.updateProjectionMatrix(); cam.lookAt(...l) }
+const list = story.default ? story.default(job) : story.scenes
+const grab = () => new Promise(ok => r.domElement.toBlob(ok, 'image/jpeg', .95)), next = async () => (await fetch('/next', { method: 'POST' })).json()
+for (let i = await next(); i !== null; i = await next()) {
+  const s = job.scenes[i], q = list[s.at ?? i](w => { const k = s.words.find(x => x.w === w); if (!k) throw Error(`scene ${i + 1} has no word ${w}`); return k.s })
+  for (const [n, t] of s.times ?? Array.from({ length: Math.round(s.dur * job.fps) }, (_, n) => [n, n / job.fps])) { q.up(t, s.dur, shot); r.render(q.s, cam); await post(`/frame?scene=${i}&n=${n}`, await grab()) }
+  q.s.traverse(o => o.geometry?.dispose()); await post(`/done?scene=${i}`, '')
+}
+</script>

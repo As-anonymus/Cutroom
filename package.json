@@ -12,5 +12,8 @@
     "build": "npm run build -w web",
     "test": "cd web && npx vitest run && cd ../backend && .venv/bin/python -m pytest -q",
     "backup": "bash scripts/backup.sh"
+  },
+  "dependencies": {
+    "three": "0.188.0"
   }
 }

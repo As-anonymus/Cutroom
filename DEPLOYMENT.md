@@ -6,7 +6,11 @@
 
 Open http://localhost:8787 and create the owner account. The server listens on this computer only. Stop with Ctrl-C; unfinished jobs continue at the next start.
 
+3D animated stories open Chrome, Chromium or Edge in the background. If yours is in an unusual place, set `CUTROOM_CHROME` to its full path.
+
 ## Docker
+3D animated stories do not work in the container: the image has no browser. The rest of the app is unaffected.
+
     cp .env.example .env    # set POSTGRES_PASSWORD and CUTROOM_SECRET_KEY
     docker compose up --build
 

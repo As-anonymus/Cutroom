@@ -14,3 +14,10 @@
 - The page fetcher refuses private network addresses on every redirect.
 - The first run of the setup script failed: mflux declares torch 2.13+, Kokoro needs 2.9.1, and a spaCy package was unlisted. Both are now pinned (`ml/overrides.txt`), tested in fresh environments.
 - Reels looked as if they hung in playback. Grain changed 24 times a second in 30 fps video, repeating every fifth frame, and the punch-in move was almost still before its jump. Grain now follows the frame rate and the punch-in keeps moving; both have tests. The 5 s freeze check could not see either fault.
+
+### 3D animated stories
+- New style in AI Studio, built on three.js in headless Chrome. One clip per scene, so scenes stay separate in the editor and can be redone alone.
+- The first planner asked the local model for full JSON and had not finished after five minutes: it writes about 7 tokens a second here and most were punctuation. One line per scene, parsed and repaired in code, takes about 30 seconds.
+- Made-up stories skip research and the fact check, but still get a safety review.
+- The YouTube form always declared "not made for kids". It now has a checkbox, because that declaration is a legal one.
+- New narration changes scene lengths, so redoing it in a 3D story also animates the scenes again.
