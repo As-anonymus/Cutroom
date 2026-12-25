@@ -2,9 +2,7 @@
 
 A self-hosted studio that turns a topic into an edited short video and publishes it through official platform APIs. It runs on your own computer and costs nothing by default.
 
-[![Cutroom in ten seconds: one idea, live editing, publishing and analytics](docs/cutroom.gif)](docs/cutroom.mp4)
-
-[Watch the full video with sound](docs/cutroom.mp4) (44 seconds).
+https://github.com/user-attachments/assets/1f989e94-0942-479e-92df-2d283d0e7f50
 
 ## Setup
 
