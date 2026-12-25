@@ -21,3 +21,4 @@
 - Made-up stories skip research and the fact check, but still get a safety review.
 - The YouTube form always declared "not made for kids". It now has a checkbox, because that declaration is a legal one.
 - New narration changes scene lengths, so redoing it in a 3D story also animates the scenes again.
+- Discover's scan crashed at once: a helper added above `research()` had taken over its job decorator, and scans were only ever tested by calling the function directly. A test now runs one through the queue, and the page shows a failed scan.

@@ -86,3 +86,14 @@ def test_paid_providers_need_permission():
     assert [n for n, _ in ai.route("x")] == ["ollama"]; set_setting("allow_paid", True); assert ai.route("x")[0][0] == "anthropic_api"
 def test_cli_does_not_inherit_session_credentials(monkeypatch):
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "x"); monkeypatch.setenv("ANTHROPIC_API_KEY", "y"); assert not [k for k in ai._cli_env() if k.startswith(("CLAUDE", "ANTHROPIC"))]
+
+def test_a_scan_runs_from_the_queue_and_saves_topics(monkeypatch):
+    from app import research
+    from app.db import Job, Topic, session
+    from app.jobs import claim, enqueue, run_job
+    item = dict(source="Feed", title="Rare comet returns tonight", url="https://example.com/a", metric="1", desc="", strength=.8, growth=None, basis="", category="Science")
+    for f in ("s_trends", "s_wiki", "s_hn", "s_youtube", "s_reddit"): monkeypatch.setattr(research, f, lambda geo: [])
+    monkeypatch.setattr(research, "s_feed", lambda u: [item])
+    with session() as s: enqueue("research", {"insights": False}, s=s)
+    run_job(claim("net", "w"))
+    with session() as s: j = s.query(Job).one(); assert j.status == "succeeded", j.error; assert s.query(Topic).one().title == item["title"]

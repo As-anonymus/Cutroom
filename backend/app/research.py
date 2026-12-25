@@ -122,7 +122,6 @@ def score(items, past=()):
     tk = tokens(items[0]["title"]); rep = any(similar(tk, p) >= .6 for p in past)
     return round(max(0, min(100, s - (25 if rep else 0))), 1), g, rep
 
-@handler("research", lane="net", attempts=3)
 def spread(ranked):
     """One event often trends as many entries (a person, their family, their films). Keep the lead and discount the echoes."""
     from collections import Counter
@@ -131,6 +130,7 @@ def spread(ranked):
         words = {w for i in g["items"] for w in tokens(i["title"]) if len(w) > 3}; echo = max((seen[w] for w in words), default=0); first = g["items"][0]["source"]
         out.append((round(sc * .72 ** min(echo, 4) * .985 ** src[first], 1), gr, rep, g)); seen.update(words); src[first] += 1
     return sorted(out, key=lambda x: -x[0])
+@handler("research", lane="net", attempts=3)
 def research(ctx):
     cfg = get_setting("research"); geo = cfg["geo"]; status = {}; items = []
     tasks = {"Google Trends": lambda: s_trends(geo), "Wikipedia": lambda: s_wiki(geo), "Hacker News": lambda: s_hn(geo), "YouTube": lambda: s_youtube(geo), "Reddit": lambda: s_reddit(geo), **{urlsplit(u).netloc: (lambda u=u: s_feed(u)) for u in cfg["feeds"]}}
