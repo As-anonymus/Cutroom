@@ -83,7 +83,7 @@ def patch_topic(i: str, b: TopicPatch):
 class Options(BaseModel):
     format: str = "mini documentary"; duration: int = Field(40, ge=10, le=180); aspect: str = Field("9:16", pattern="^(9:16|16:9|1:1|4:5)$"); style: str = Field("", max_length=400); tone: str = Field("", max_length=200); language: str = Field("English", max_length=40)
     voice: str | None = None; voice_speed: float | None = Field(None, ge=.6, le=1.6); captions: str = "bold"; archive: bool = True; approve_storyboard: bool = False; progress_bar: bool = False; video_provider: str = "none"
-    visuals: str = Field("images", pattern="^(images|3d)$"); look: str = Field("block", pattern="^(block|clay)$"); tale: str = Field("original", pattern="^(original|known)$")
+    visuals: str = Field("images", pattern="^(images|3d)$"); look: str = Field("block", pattern="^(block|clay)$"); tale: str = Field("original", pattern="^(original|known|fact)$")
 class NewProject(BaseModel): title: str = Field("", max_length=300); prompt: str = Field("", max_length=6000); topic_id: str | None = None; brand_id: str | None = None; campaign: str = Field("", max_length=120); options: Options = Options(); mode: str = Field("generate", pattern="^(generate|blank)$")
 LIST_SKIP = ("timeline", "research", "script", "storyboard")
 @r.get("/projects")

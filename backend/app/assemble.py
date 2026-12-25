@@ -119,23 +119,26 @@ def pipeline(ctx):
     return {"project_id": pid}
 
 def st_research(pid, p, brand, bd, prog, notes):
-    if is3d(p) and p["options"].get("tale") != "known": return save(pid, research={"query": "", "sources": []}, step="research") # an invented story has nothing to look up
+    if is3d(p) and p["options"].get("tale", "original") == "original": return save(pid, research={"query": "", "sources": []}, step="research") # an invented story has nothing to look up
     with session() as s: t = s.get(Topic, p["topic_id"]) if p["topic_id"] else None; t = t.dict() if t else None
     q = p["options"].get("research_query") or (t or {}).get("title") or p["prompt"] or p["title"]
     if len(q.split()) > 8:
         d, _ = ai.run("query", "You turn a video brief into one encyclopedia search query of 2-5 words naming the main subject.", q[:1500], content.obj(query={"type": "string"}), pid); q = d["query"]
-    save(pid, research={"query": q, "sources": research.gather(t, q, p["prompt"])}, step="research")
+    found = research.gather(t, q, p["prompt"])
+    if is3d(p) and p["options"].get("tale") == "fact" and not found: raise Fatal("No readable source was found, so the facts could not be checked. Paste a link to an article in the brief, or continue later: Wikipedia limits how often it can be asked")
+    save(pid, research={"query": q, "sources": found}, step="research")
 def st_script(pid, p, brand, bd, prog, notes):
     prior = " ".join(b["narration"] for b in p["script"]["beats"]) if p["script"] and notes else ""
     d = stories.write(p, brand, p["research"], notes, prior) if is3d(p) else content.write_script(p, brand, p["research"], notes, performance_note(), prior); save(pid, script=d, title=d["title"][:300] if p["options"].get("auto_title", True) else p["title"], step="script")
 def st_check(pid, p, brand, bd, prog, notes):
     sc = p["script"]
-    if is3d(p): return save(pid, script={**sc, "check": content.fact_check(p, sc, p["research"]) if p["options"].get("tale") == "known" else stories.review(p, sc)}, step="check")
+    if is3d(p) and p["options"].get("tale") != "fact": return save(pid, script={**sc, "check": content.fact_check(p, sc, p["research"]) if p["options"].get("tale") == "known" else stories.review(p, sc)}, step="check")
+    write = (lambda n, prior: stories.write(p, brand, p["research"], n, prior)) if is3d(p) else (lambda n, prior: content.write_script(p, brand, p["research"], n, prior=prior))
     ck = content.fact_check(p, sc, p["research"])
     bad = lambda k: [c["claim"] for c in k["claims"] if not c["supported"] and not c["from_brief"]]
     if bad(ck) and (p["research"] or {}).get("sources"):
         prog(.5, "Rewriting claims the sources do not support")
-        new = content.write_script(p, brand, p["research"], (notes + "\n" if notes else "") + "These claims have no support in the sources. Cut them or replace them with something the sources do say: " + "; ".join(bad(ck)), prior=" ".join(b["narration"] for b in sc["beats"])); nk = content.fact_check(p, new, p["research"])
+        new = write((notes + "\n" if notes else "") + "These claims have no support in the sources. Cut them or replace them with something the sources do say: " + "; ".join(bad(ck)), " ".join(b["narration"] for b in sc["beats"])); nk = content.fact_check(p, new, p["research"])
         if len(bad(nk)) < len(bad(ck)) and new["quality"]["score"] >= sc["quality"]["score"] - 14: sc, ck = new, nk
     save(pid, script={**sc, "check": ck}, step="check")
 def st_storyboard(pid, p, brand, bd, prog, notes): save(pid, storyboard=stories.storyboard(p, p["script"], notes) if is3d(p) else content.storyboard(p, p["script"], brand, notes), step="storyboard")

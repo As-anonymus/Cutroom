@@ -27,6 +27,7 @@
 ## 3D animated stories (`scenes3d`)
 A project with `visuals: "3d"` runs the same pipeline with a different writer, planner and visuals step.
 - `catalog.json` lists every character, place, action, object, effect and shot. The planner's instructions, the plan reader and the scene editor are all built from it, so a plan can only ask for things that can be drawn.
+- Three kinds of story: `original` is invented and gets only a safety review; `known` retells a traditional tale; `fact` lets invented characters explore a real subject, needs a source, and goes through the same fact check and rewrite as other videos.
 - The planner writes one short line per scene, and `stories.read_plan` turns it into fields, repairing small slips. As full JSON the same plan took the local model over five minutes; as lines it takes about 30 seconds.
 - `play.js` draws a plan. `kit.js` holds the characters and shapes. `ganesha.js` and `lava-tower.js` are two hand-made stories.
 - `render.mjs` opens headless Chrome and writes one MP4 per scene. Each pose is a function of time, so scenes render in parallel and one scene can be redone alone.

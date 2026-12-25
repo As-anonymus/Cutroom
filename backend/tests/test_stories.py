@@ -50,3 +50,20 @@ def test_new_narration_animates_a_story_again():
         assert c.post(f"/api/projects/{ids[v]}/run", json=dict(action="voice")).status_code == 200
     with session() as s: redo = {j.project_id: j.payload["redo"] for j in s.query(Job)}; clip = {v: s.get(Project, i).storyboard["scenes"][0]["asset_id"] for v, i in ids.items()}
     assert "visuals" in redo[ids["3d"]] and clip["3d"] is None and "visuals" not in redo[ids["images"]] and clip["images"] == "a"
+def test_a_true_subject_is_researched_checked_and_rewritten(monkeypatch):
+    A = assemble; sent = []; bad = dict(claim="It is made of cheese", supported=False, from_brief=False)
+    monkeypatch.setattr(A.research, "gather", lambda *a: [dict(title="ISS", url="u", publisher="w", text="It orbits Earth.")])
+    monkeypatch.setattr(A.content, "fact_check", lambda p, sc, r: dict(claims=[bad] if sc["title"] == "draft" else [], policy_risk="none", policy_note=""))
+    monkeypatch.setattr(A.stories, "write", lambda p, b, r, notes="", prior="": sent.append(notes) or dict(title="better", beats=[dict(narration="x")], quality=dict(score=100, issues=[])))
+    with session() as s: p = Project(title="ISS", prompt="ISS", options={"visuals": "3d", "tale": "fact"}, script=dict(title="draft", beats=[dict(narration="x")], quality=dict(score=100, issues=[]))); s.add(p); s.flush(); pid = p.id
+    A.st_research(pid, A.load(pid), None, {}, None, ""); assert A.load(pid)["research"]["sources"]
+    A.st_check(pid, A.load(pid), None, {}, lambda *a: None, ""); assert A.load(pid)["script"]["title"] == "better" and "cheese" in sent[0]
+def test_true_facts_without_a_source_stop_with_a_reason(monkeypatch):
+    monkeypatch.setattr(assemble.research, "gather", lambda *a: [])
+    with session() as s: p = Project(title="ISS", prompt="ISS", options={"visuals": "3d", "tale": "fact"}); s.add(p); s.flush(); pid = p.id
+    with pytest.raises(assemble.Fatal, match="Paste a link"): assemble.st_research(pid, assemble.load(pid), None, {}, None, "")
+    assert "research" not in assemble.load(pid)["steps"] # so Continue looks again
+def test_staging_shows_the_subject_and_only_fights_in_a_fight():
+    sc = [dict(prop="none", actors=[dict(who="a", action="cheer", then="fight")]) for _ in range(4)]
+    out = stories.direct(sc, [dict(narration=x) for x in ("It circles Earth.", "They fought the demon.", "Up high.", "Home.")], "International Space Station")
+    assert [s["prop"] for s in out] == ["station", "none", "none", "station"] and [s["actors"][0]["then"] for s in out] == ["talk", "fight", "talk", "talk"]
